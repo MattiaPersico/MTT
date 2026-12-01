@@ -2,11 +2,10 @@
 
 # mtt_ShufflePlayer.lua — where we left off
 
-updated: 2026-11-20
+updated: 2026-12-01
 
 - Done:
-  - Documented Stop and Play using the last completed render, and Render & Start for explicit replacement.
-  - Lua syntax and ReaScript API checks passed. A Lua test with mocked REAPER calls covered Stop/Play without a new render, timeout preserving the previous batch, successful replacement, and exit cleanup.
+  - Repo audit, 2026-12-01: the window style comes from the shared Lib/mtt_ui.lua (the FMOD Sync look) instead of its own copy of part of it; same colours, plus the ones the copy left out (separator, scrollbar, check mark), square corners everywhere. Not in index.xml: if it is published, its package must also list Lib/mtt_ui.lua as a source. Syntax and argcheck clean.
 - Not done:
 - Waiting on:
   - Update the REAPER action to point to `ShufflePlayer/mtt_ShufflePlayer.lua`. Collapse and reopen the window to check that the FmodSync styling remains intact and no style-stack error occurs.
