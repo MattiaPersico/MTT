@@ -9,7 +9,7 @@ For information about the MIT-licensed dependency, refer to the file voronoi.lua
 
 
 local major_version = 0
-local minor_version = 60
+local minor_version = 61
 
 local name = 'Snapspace ' .. tostring(major_version) .. '.' .. tostring(minor_version)
 
@@ -329,7 +329,11 @@ end
 local FONT_SIZE = 13
 local SMALL_FONT_SIZE = 11
 local SPACER_FONT_SIZE = 1
-local ui = UI.new(ImGui, ctx, { font_size = FONT_SIZE })
+-- ImGui's default spacing: this window's layout (sizes, offsets) was
+-- computed with it; the shared paddings pushed it against the edges.
+local ui = UI.new(ImGui, ctx, { font_size = FONT_SIZE,
+  vars = { [ImGui.StyleVar_WindowPadding] = { 8, 8 }, [ImGui.StyleVar_ItemSpacing] = { 8, 4 },
+  [ImGui.StyleVar_FramePadding] = { 4, 3 } } })
 
 local grouped_parameters = {}
 local points_list = {}

@@ -1,7 +1,9 @@
 # mtt_Audioguide_Interface — where we left off
 
 updated: 2026-12-01
-- Done: 0.24, the shared MTT look (Lib/mtt_ui.lua, as FMOD Sync; approved by the user on the Randomiser, 2026-12-01). Comic Sans (an absolute macOS path) is replaced by sans-serif 15 for the body and 18 for the section headers, the grey palette and rounded corners by the shared ones; the reaper.ImGui_* calls stay on the 0.9 shim, now loaded from ReaImGui's builtin path, with a ReaImGui check at start. The style is now popped also when the main window is not visible (before, the pops sat inside `if mw_visible` and a hidden window left 24 colours, 6 variables and the font pushed). index.xml ships Lib/mtt_ui.lua with the package. Syntax and argcheck: no new findings.
+- Done: 0.25.
+  - Fix of the shared look: the window gets ImGui's default spacing back (window padding 8 x 8, item spacing 8 x 4, frame padding 4 x 3) as overrides of Lib/mtt_ui.lua: its layout was computed with it, and the shared paddings pushed the content against the right and bottom edges (reported by the user on Snapspace 0.60 with a screenshot: canvas touching the edges, toolbar icons oddly spaced).
+  - Earlier the same day: 0.24, the shared MTT look (Lib/mtt_ui.lua, as FMOD Sync; approved by the user on the Randomiser, 2026-12-01). Comic Sans (an absolute macOS path) is replaced by sans-serif 15 for the body and 18 for the section headers, the grey palette and rounded corners by the shared ones; the reaper.ImGui_* calls stay on the 0.9 shim, now loaded from ReaImGui's builtin path, with a ReaImGui check at start. The style is now popped also when the main window is not visible (before, the pops sat inside `if mw_visible` and a hidden window left 24 colours, 6 variables and the font pushed). index.xml ships Lib/mtt_ui.lua with the package. Syntax and argcheck: no new findings.
   - 0.23 (same day): Target Sound File Parameters header shown, cancelled path dialogs, JS and SWS guards, Lua 5.5 loop variable.
 - Not done (reported in the audit, not asked):
   - `magf.normalizeMediaItem` (no caller) unselects items while iterating the selection by index, so it skips every other one.

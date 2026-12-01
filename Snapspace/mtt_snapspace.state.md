@@ -1,7 +1,9 @@
 # mtt_snapspace — where we left off
 
 updated: 2026-12-01
-- Done: 0.60, from the repo audit.
+- Done: 0.61.
+  - Fix of the shared look: the window gets ImGui's default spacing back (window padding 8 x 8, item spacing 8 x 4, frame padding 4 x 3) as overrides of Lib/mtt_ui.lua: its layout was computed with it, and the shared paddings pushed the content against the right and bottom edges (reported by the user on Snapspace 0.60 with a screenshot: canvas touching the edges, toolbar icons oddly spaced).
+  - Earlier the same day: 0.60, from the repo audit.
   - The shared MTT look (Lib/mtt_ui.lua, as FMOD Sync; approved by the user on the Randomiser, 2026-12-01): no Comic Sans, grey palette or rounded corners. Text stays at 13 (11 for the small labels) as laid out; the thin spacer lines of the preferences use a size-1 font of the same face. index.xml ships Lib/mtt_ui.lua with the package.
   - The Color Picker window got its flags as `p_open` (`Begin(ctx, 'Color Picker', flags)`): the flags were never applied. Now `Begin(ctx, 'Color Picker', true, flags)`.
   - ReaImGui is checked at start (a message instead of an error) and loaded from its own builtin path, not from the ReaTeam folder.

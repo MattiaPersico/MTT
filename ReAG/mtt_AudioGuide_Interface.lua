@@ -9,7 +9,7 @@
 
 -- Script Name and Version
 local major_version = 0
-local minor_version = 24
+local minor_version = 25
 
 local name = 'AudioGuide Interface ' .. tostring(major_version) .. '.' .. tostring(minor_version)
 -- Reaper ImGui Stuff
@@ -58,7 +58,11 @@ if not UI then
   reaper.MB('mtt_ui.lua is missing: reinstall AudioGuide Interface from ReaPack.', name, 0)
   return
 end
-local ui = UI.new(ImGui, ctx)
+-- ImGui's default spacing: this window's layout (sizes, offsets) was
+-- computed with it; the shared paddings pushed it against the edges.
+local ui = UI.new(ImGui, ctx, {
+  vars = { [ImGui.StyleVar_WindowPadding] = { 8, 8 }, [ImGui.StyleVar_ItemSpacing] = { 8, 4 },
+  [ImGui.StyleVar_FramePadding] = { 4, 3 } } })
 
 -- Fonts of this window (0.9 API: the size belongs to the font): the body at
 -- the FMOD Sync size, the section headers a little larger, and a size-2 font

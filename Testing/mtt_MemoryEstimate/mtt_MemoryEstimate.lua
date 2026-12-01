@@ -36,7 +36,11 @@ if not UI then
   reaper.MB('mtt_ui.lua is missing: reinstall the script.', 'mtt_MemoryEstimate', 0)
   return
 end
-local ui = UI.new(ImGui, ctx)
+-- ImGui's default spacing: this window's layout (sizes, offsets) was
+-- computed with it; the shared paddings pushed it against the edges.
+local ui = UI.new(ImGui, ctx, {
+  vars = { [ImGui.StyleVar_WindowPadding] = { 8, 8 }, [ImGui.StyleVar_ItemSpacing] = { 8, 4 },
+  [ImGui.StyleVar_FramePadding] = { 4, 3 } } })
 -- Docked or not, as seen in the last frame (known only inside the window).
 local ui_docked = false
 
