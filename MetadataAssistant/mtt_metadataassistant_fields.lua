@@ -360,8 +360,8 @@ end
 -- The first `limit` UCS synonyms of an entry (English), as keyword material.
 function M.ucs_synonyms(entry, limit)
   local out = {}
-  for s in tostring(entry and entry.syn or ""):gmatch("[^,]+") do
-    s = s:gsub("^%s+", ""):gsub("%s+$", "")
+  for raw in tostring(entry and entry.syn or ""):gmatch("[^,]+") do
+    local s = raw:gsub("^%s+", ""):gsub("%s+$", "")
     if s ~= "" then out[#out + 1] = s end
     if #out >= (limit or 40) then break end
   end

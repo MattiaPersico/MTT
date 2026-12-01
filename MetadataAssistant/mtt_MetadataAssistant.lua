@@ -110,7 +110,7 @@
 -- Library, SourceID and Show come from the cards when still empty, and the console says what moved.
 -- Saving the project keeps it.
 local major_version = 0
-local minor_version = 30
+local minor_version = 31
 
 local name = 'Metadata Assistant ' .. tostring(major_version) .. '.' .. tostring(minor_version)
 
