@@ -9,7 +9,7 @@ For information about the MIT-licensed dependency, refer to the file voronoi.lua
 
 
 local major_version = 0
-local minor_version = 62
+local minor_version = 63
 
 local name = 'Snapspace ' .. tostring(major_version) .. '.' .. tostring(minor_version)
 
@@ -2599,6 +2599,9 @@ function drawIconButton(name, paint, width, height, color)
             reaper.ImGui_IsItemActive(ctx) and reaper.ImGui_Col_ButtonActive() or reaper.ImGui_Col_ButtonHovered()))
     end
     local size = math.min(width, height)
+    -- the *_icon_color of a button is set only after its first frame (hover
+    -- state): until then, the text colour
+    color = color or reaper.ImGui_GetColor(ctx, reaper.ImGui_Col_Text())
     paint(dl, math.floor(x + (w - size) / 2), math.floor(y + (h - size) / 2), size, color)
     return pressed
 end

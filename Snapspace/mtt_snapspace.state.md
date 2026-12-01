@@ -1,6 +1,7 @@
 # mtt_snapspace — where we left off
 
 updated: 2026-12-01
+- Done: 0.63: fixes the crash of 0.62 at start (reported by the user: line 239, bad argument #6 to 'ImGui_DrawList_AddRect', number expected, got nil). A toolbar icon's colour is set only after its first frame; the old ImageButton accepted nil, the drawn icons need a colour: they get the text colour until then.
 - Done: 0.62 (the user's notes on 0.61, 2026-12-01).
   - Help text: anchored to the canvas's bottom-left corner, 9 px from the bottom as from the left, from its measured height (it sat at a fixed 125 px from the bottom, measured on Comic Sans, with too much room under it).
   - Toolbar icons: camera, trash, link and gear are thin line drawings in the text colour (the gear is FMOD Sync's), with a square hover background, instead of the PNG icons (base64 in the script, written to disk at start: removed). Each button keeps the old footprint (icon plus frame padding); the first icon starts at the window padding and the gear ends at it (they were 5 px and 2 px from the edges).
