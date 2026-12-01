@@ -2,6 +2,7 @@
 
 updated: 2026-12-01
 - Done:
+  - 0.32 (repo audit): palette, square corners, font, paddings, accent button, button_width and align_right come from Lib/mtt_ui.lua, the shared MTT style (the same values this script had); its own copy is gone, the tooltip stays its own (wraps at 28 font sizes). Nothing on screen is meant to change. index.xml ships Lib/mtt_ui.lua with the package. Syntax and argcheck: same findings as before.
   - 0.31 (repo audit): `fields.ucs_synonyms` no longer reassigns its `for` variable, which Lua 5.5 refuses at load time (REAPER runs 5.4, so nothing changes today). Checked in Lua: " door , gate,, portal " with limit 2 gives door|gate; no entry gives an empty list.
 - Not done:
   - The user's UCS Tagger project (PM_REC_Cyborgs_Mattia, on the ProjectMemory_MTT drive) was not opened from here: access to its folder was refused, so the import was not run on it.
@@ -9,6 +10,7 @@ updated: 2026-12-01
   - Delete this card has no place in the UI any more (it was only in Technical details); not moved anywhere, waiting for the user to say where.
   - No artwork thumbnail in Settings.
 - Waiting on:
+  - A REAPER look at 0.32: identical to 0.31 (main window, Overview, Library, Settings).
   - In REAPER with 0.29: open the UCS Tagger project, launch Metadata Assistant: the console says how many cards were imported and items linked; the Overview lists them, the timeline outlines them, selecting one opens its card on Metadata or Review; Library shows the project's Library / SourceID from the cards. Save, close and reopen the project, launch again: no console message, cards still there. A copied item that was never opened under UCS Tagger must get its own card on selection.
   - In REAPER with 0.28: copy an item whose FXName is "Whir", select four never described items and Paste all: "Whir 01"... "Whir 04"; copy one of those ("Whir 02") and paste into three others: "Whir 01", "Whir 02", "Whir 03" (not "Whir 02 01"); paste the clean copy into one more item: "Whir 05" or the first free number, never a second number at the end.
   - In REAPER with 0.27: with the Overview open, copy an item, select two never described and Paste all: both rows appear in the table at once, with their names.

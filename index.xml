@@ -187,7 +187,7 @@
   </category>
   <category name="MetadataAssistant">
     <reapack name="mtt_MetadataAssistant.lua" type="script" desc="Metadata Assistant">
-      <version name="0.31" author="Mattia Persico" time="2026-12-01T19:34:32Z">
+      <version name="0.32" author="Mattia Persico" time="2026-12-01T19:47:21Z">
           <source main="main" file="mtt_MetadataAssistant.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/MetadataAssistant/mtt_MetadataAssistant.lua</source>
           <source file="mtt_metadataassistant_audio.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/MetadataAssistant/mtt_metadataassistant_audio.lua</source>
           <source file="mtt_metadataassistant_curator.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/MetadataAssistant/mtt_metadataassistant_curator.lua</source>
@@ -205,6 +205,7 @@
           <source file="mtt_metadataassistant_store.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/MetadataAssistant/mtt_metadataassistant_store.lua</source>
           <source file="mtt_metadataassistant_ucs_data.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/MetadataAssistant/mtt_metadataassistant_ucs_data.lua</source>
           <source file="mtt_metadataassistant_wrap.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/MetadataAssistant/mtt_metadataassistant_wrap.lua</source>
+          <source file="mtt_ui.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/Lib/mtt_ui.lua</source>
           <source file="dkjson.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/MetadataAssistant/dkjson.lua</source>
       </version>
     </reapack>

@@ -110,7 +110,7 @@
 -- Library, SourceID and Show come from the cards when still empty, and the console says what moved.
 -- Saving the project keeps it.
 local major_version = 0
-local minor_version = 31
+local minor_version = 32
 
 local name = 'Metadata Assistant ' .. tostring(major_version) .. '.' .. tostring(minor_version)
 
@@ -169,80 +169,40 @@ local function prepare_window(key, width, height)
   opened_windows[key] = true
 end
 
-local COL_ERR = 0xFF6464FF
-local COL_WARN = 0xE6B43CFF
-local COL_OK = 0x78D278FF
-local COL_DIM = 0x9A9A9AFF
--- Accent: Half-Life orange, toned down (the HEV HUD amber is 0xFFA000).
-local COL_ACCENT = 0xE89B3CFF
-local COL_SELECTED = 0x9A6322FF
+-- Look: Lib/mtt_ui.lua, the shared MTT style (palette, square corners, sans-serif
+-- 15, paddings, accent button), beside this script (ReaPack) or in Lib/ above
+-- it (repository).
+local UI
+do
+  local dir = script_path
+  for _ = 0, 3 do
+    for _, p in ipairs({ dir .. 'mtt_ui.lua', dir .. 'Lib/mtt_ui.lua' }) do
+      if not UI and reaper.file_exists(p) then UI = dofile(p) end
+    end
+    dir = dir .. '../'
+  end
+end
+if not UI then
+  reaper.MB('mtt_ui.lua is missing: reinstall Metadata Assistant from ReaPack.', name, 0)
+  return
+end
+local ui = UI.new(ImGui, ctx)
+
+local COL_ERR, COL_WARN, COL_OK, COL_DIM = ui.COL.ERR, ui.COL.WARN, ui.COL.OK, ui.COL.DIM
+local COL_ACCENT, COL_BUTTON = ui.COL.ACCENT, ui.COL.BUTTON
+local COL_SELECTED, COL_SELECTED_HOVER, COL_SELECTED_ACTIVE =
+  ui.COL.SELECTED, ui.COL.SELECTED_HOVER, ui.COL.SELECTED_ACTIVE
 local COL_PREVIEW = 0x5C4521FF -- background of a field showing the copied value
-local COL_SELECTED_HOVER = 0xAE7229FF
-local COL_SELECTED_ACTIVE = 0x84541AFF
-local COL_BUTTON = 0x303435FF
 -- Pulse of a tab that asks for attention: from COL_BUTTON towards COL_ACCENT and back.
 local BLINK_PERIOD = 1.2 -- seconds per cycle
 local BLINK_DEPTH = 1 -- 1 = full accent at the peak of the pulse
-local palette = {
-  { ImGui.Col_WindowBg, 0x191A1BFF }, { ImGui.Col_TitleBg, 0x202223FF },
-  { ImGui.Col_TitleBgActive, 0x292B2CFF }, { ImGui.Col_Text, 0xECEEEBFF },
-  { ImGui.Col_TextDisabled, 0xA6AAA8FF }, { ImGui.Col_Separator, 0x464A49FF },
-  { ImGui.Col_FrameBg, 0x2D3031FF }, { ImGui.Col_FrameBgHovered, 0x373B3CFF },
-  { ImGui.Col_FrameBgActive, 0x3C4142FF }, { ImGui.Col_Button, COL_BUTTON },
-  { ImGui.Col_ButtonHovered, 0x414948FF }, { ImGui.Col_ButtonActive, 0x4D5956FF },
-  { ImGui.Col_CheckMark, COL_ACCENT }, { ImGui.Col_Header, 0x3A3328FF },
-  { ImGui.Col_HeaderHovered, 0x4D4129FF }, { ImGui.Col_HeaderActive, COL_SELECTED },
-  { ImGui.Col_SliderGrab, COL_ACCENT }, { ImGui.Col_SliderGrabActive, 0xF0B462FF },
-  { ImGui.Col_TextSelectedBg, 0xE89B3C66 },
-  { ImGui.Col_ScrollbarGrab, 0x58534AFF }, { ImGui.Col_ScrollbarGrabHovered, 0x756A4FFF },
-  { ImGui.Col_ScrollbarGrabActive, COL_ACCENT },
-  { ImGui.Col_ResizeGrip, 0xE89B3C33 }, { ImGui.Col_ResizeGripHovered, 0xE89B3C99 },
-  { ImGui.Col_ResizeGripActive, COL_ACCENT },
-}
+local ITEM_SPACING_X = UI.ITEM_SPACING_X -- also lines up the buttons at the right end of a row
+local FRAME_PAD_X = UI.FRAME_PAD_X
 
-local ITEM_SPACING_X = 8 -- also lines up the buttons at the right end of a row
--- No rounded corners anywhere: rectangular windows, popups, children, scrollbars and controls.
-local style_vars = {
-  { ImGui.StyleVar_WindowRounding, 0 }, { ImGui.StyleVar_ChildRounding, 0 },
-  { ImGui.StyleVar_PopupRounding, 0 }, { ImGui.StyleVar_ScrollbarRounding, 0 },
-  { ImGui.StyleVar_GrabRounding, 0 }, { ImGui.StyleVar_FrameRounding, 0 },
-  { ImGui.StyleVar_WindowPadding, 16, 14 }, { ImGui.StyleVar_ItemSpacing, ITEM_SPACING_X, 7 },
-  { ImGui.StyleVar_FramePadding, 9, 5 },
-}
-local FRAME_PAD_X = 9
+local function push_style() ui.push() end
+local function pop_style() ui.pop() end
 
--- Text larger than ReaImGui's default (13).
-local FONT_SIZE = 15
-local ok_font, font = pcall(function()
-  local f = ImGui.CreateFont('sans-serif', FONT_SIZE)
-  ImGui.Attach(ctx, f)
-  return f
-end)
-if not ok_font then font = nil end
-
-local function push_style()
-  if font then ImGui.PushFont(ctx, font, FONT_SIZE) end
-  for _, pair in ipairs(palette) do ImGui.PushStyleColor(ctx, pair[1], pair[2]) end
-  for _, v in ipairs(style_vars) do
-    if v[3] then ImGui.PushStyleVar(ctx, v[1], v[2], v[3]) else ImGui.PushStyleVar(ctx, v[1], v[2]) end
-  end
-end
-
-local function pop_style()
-  ImGui.PopStyleVar(ctx, #style_vars)
-  ImGui.PopStyleColor(ctx, #palette)
-  if font then ImGui.PopFont(ctx) end
-end
-
--- width: optional; -1 fills the row.
-local function accent_button(label, width)
-  ImGui.PushStyleColor(ctx, ImGui.Col_Button, COL_SELECTED)
-  ImGui.PushStyleColor(ctx, ImGui.Col_ButtonHovered, COL_SELECTED_HOVER)
-  ImGui.PushStyleColor(ctx, ImGui.Col_ButtonActive, COL_SELECTED_ACTIVE)
-  local clicked = ImGui.Button(ctx, label, width or 0)
-  ImGui.PopStyleColor(ctx, 3)
-  return clicked
-end
+local accent_button = ui.accent_button -- width: optional; -1 fills the row.
 
 local mix_color = outline.mix_color -- colour between a and b (0xRRGGBBAA), k from 0 to 1
 
@@ -253,17 +213,7 @@ local function blink_color(t)
   return mix_color(COL_DIM, COL_ACCENT, BLINK_DEPTH * (0.5 - 0.5 * math.cos(2 * math.pi * phase)))
 end
 
--- Width of a button with this label.
-local function button_width(label)
-  return ImGui.CalcTextSize(ctx, label) + 2 * FRAME_PAD_X
-end
-
--- On the line being drawn (after a SameLine), moves the cursor so that an item
--- of this width ends at the right edge; never to the left of where the cursor is.
-local function align_right(width)
-  local avail = ImGui.GetContentRegionAvail(ctx)
-  if avail > width then ImGui.SetCursorPosX(ctx, ImGui.GetCursorPosX(ctx) + avail - width) end
-end
+local button_width, align_right = ui.button_width, ui.align_right
 
 -- The current window's rectangle {x1, y1, x2, y2} in ReaImGui coordinates.
 local function window_rect()
