@@ -459,16 +459,18 @@ local function with_alpha(col, a) return (col & 0xFFFFFF00) | a end
 
 local G = { MAGIC = 0, PROTO = 1, HB = 2, GEN = 3, SRATE = 4, NCH = 5, CAP = 6, W = 7,
   K = 8, NB = 9, GATE = 10, LEVEL = 11, SEGTOT = 12, PLAYPOS = 13, EXPDONE = 14,
-  EXPN = 15, EXPSTART = 16 }
+  EXPN = 15, EXPSTART = 16, INST = 17, SNAPW = 18, SNAPACK = 19, QFULL = 40 }
 local L = { HB = 20, THR = 21, PRE = 22, HOLD = 23, LEN = 24, PAUSE = 25, PLAY = 26,
-  PLAYID = 27, PLAYFROM = 28, EXPID = 29, EXPSTART = 30, EXPN = 31, CLEAR = 32, CFG = 33 }
+  PLAYID = 27, PLAYFROM = 28, EXPID = 29, EXPSTART = 30, EXPN = 31, CLEAR = 32, CFG = 33,
+  SNAP = 34, SNAPID = 35 }
 local SEG_BASE, SEGN = 64, 2048
 local PK_BASE = SEG_BASE + 2 * SEGN
-local EXP_BASE, EXP_FLOATS = 1048576, 131072
-local MAGIC, PROTO = 7741, 2 -- PROTO must match the JSFX's
+local EXP_BASE, EXP_FLOATS = 1048576, 32768
+local MAGIC, PROTO = 7741, 3 -- PROTO must match the JSFX's
 local JSFX_FILE = 'mtt_dock_recorder.jsfx'
 local JSFX_DESC = 'mtt_dock recorder'
 local JSFX_MEMTOP = 128000000 -- the JSFX's options:maxmem
+local JSFX_PRE_BASE = 64 + 2 * 2048 + 2 * 480000 -- TMP, its segment and peak copies
 local REC_LEN_MIN, REC_LEN_MAX = 10, 600 -- s; the JSFX accepts 5..600
 
 -- gmem is restored to what this script had attached before, in atexit.
@@ -510,12 +512,25 @@ local function recorder_update(now)
     R.pmax, R.pmin, R.next_bin, R.sel = {}, {}, 0, nil
     R.span, R.view_end, R.pinned_by_hover = nil, nil, false
     R.sound_cache = {}
+    R.snap, R.snap_want = nil, false -- a held snapshot is asked for again
   end
-  R.W = rd(G.W)
-  R.oldest = math.max(0, R.W - R.cap)
   R.gate = rd(G.GATE) > 0
   R.level = rd(G.LEVEL)
   R.playpos = rd(G.PLAYPOS)
+  R.qfull = rd(G.QFULL) > 0
+
+  -- Snapshot: once the recorder answers, read up to its last frame one more
+  -- time, then stop reading: nothing shown changes until it is let go.
+  local W = rd(G.W)
+  if R.snap_want and not R.snap and rd(G.SNAPACK) == R.snap_id then
+    R.snap = { W = rd(G.SNAPW), synced = false }
+  end
+  if R.snap then
+    if R.snap.synced then return end
+    W, R.snap.synced = R.snap.W, true
+  end
+  R.W = W
+  R.oldest = math.max(0, R.W - R.cap)
   if R.nb <= 0 or R.K <= 0 then return end
 
   -- Peaks: the bins completed since last frame, plus the one being filled.
@@ -535,9 +550,9 @@ local function recorder_update(now)
   for k = tot - 1, math.max(0, tot - SEGN), -1 do
     local slot = k % SEGN
     local s, e = rd(SEG_BASE + 2 * slot), rd(SEG_BASE + 2 * slot + 1)
-    if e < 0 then e = R.W end
+    if e < 0 or e > R.W then e = R.W end
     if e <= R.oldest then break end
-    segs[#segs + 1] = { s = math.max(s, R.oldest), e = e, raw = s }
+    if s < R.W then segs[#segs + 1] = { s = math.max(s, R.oldest), e = e, raw = s } end
   end
   R.segs = {}
   for k = #segs, 1, -1 do R.segs[#R.segs + 1] = segs[k] end
@@ -617,11 +632,12 @@ local function recorder_sounds(now)
 end
 
 -- The longest buffer the JSFX memory holds at the master's channel count and
--- sample rate (its pre-roll ring comes first), within REC_LEN_MIN..REC_LEN_MAX.
+-- sample rate: two thirds of what follows its pre-roll ring (the rest is the
+-- snapshot queue), within REC_LEN_MIN..REC_LEN_MAX.
 local function rec_len_max()
   if not R.alive or R.srate <= 0 or R.nch < 1 then return REC_LEN_MAX end
   local pre = math.ceil(0.5 * R.srate)
-  local frames = (JSFX_MEMTOP - 64 - pre * R.nch) / R.nch
+  local frames = (JSFX_MEMTOP - JSFX_PRE_BASE - pre * R.nch) / R.nch * 2 / 3
   return clamp(math.floor(frames / R.srate), REC_LEN_MIN, REC_LEN_MAX)
 end
 
@@ -707,6 +723,21 @@ end
 local function rec_play_stop()
   wr(L.PLAY, 0)
   wr(L.PAUSE, 0)
+end
+
+-- Holds the recorder's snapshot while hold is true (the view holds still, or
+-- an export is fetching): it then records aside, so nothing shown can be
+-- overwritten. Let go, it moves what it recorded meanwhile into the buffer.
+local function recorder_hold(hold)
+  if hold and not R.snap_want then
+    R.snap_want, R.snap = true, nil
+    R.snap_id = rd(L.SNAPID) + 1
+    wr(L.SNAPID, R.snap_id)
+    wr(L.SNAP, 1)
+  elseif not hold and R.snap_want then
+    R.snap_want, R.snap = false, nil
+    wr(L.SNAP, 0)
+  end
 end
 
 ------------------------------------------------------------------------------
@@ -1579,6 +1610,7 @@ local function draw_recorder_view(x0, y0, w, h, dl, col, status)
   recorder_sounds(now)
   local mx_, my_ = ImGui.GetMousePos(ctx)
   local hovered = ImGui.IsItemHovered(ctx) and not in_rect(mx_, my_, S.gear_rect)
+  S.rec_hover = hovered
   local busy = S.press or S.listen or S.drag
 
   -- Live view follows the recording; it holds still under the mouse.
@@ -1803,6 +1835,7 @@ local function draw_recorder_view(x0, y0, w, h, dl, col, status)
   local info = {}
   if status == 'not_last' then info[#info + 1] = 'The recorder is not last on the master: see the settings.' end
   if status == 'dup' then info[#info + 1] = 'More than one recorder on the master: see the settings.' end
+  if R.snap and R.qfull then info[#info + 1] = 'Recording paused: the snapshot held too long. Move the mouse off the dock.' end
   if job and job.state == 'failed' and job.msg then info[#info + 1] = job.msg end
   header_text(dl, x0 + 6, y0 + 3, info, col.dim)
 end
@@ -1982,6 +2015,7 @@ local function frame()
   export_step(now)
   peak_jobs_step()
 
+  S.rec_hover = false
   push_style()
   ImGui.SetNextWindowSize(ctx, 1200, 160, ImGui.Cond_FirstUseEver)
   local visible, open = ImGui.Begin(ctx, 'mtt_dock', true,
@@ -2066,6 +2100,11 @@ local function frame()
   end
   draw_drag_overlay()
   pop_style()
+  -- The recorder's snapshot holds while its view holds still (mouse over it,
+  -- a press, a listen, a drag-out) and while an export is still fetching.
+  local fetching = job and (job.state == 'request' or job.state == 'wait')
+  recorder_hold(R.alive and (S.rec_hover or (S.press and S.press.kind == 'rec') or S.listen == 'rec'
+    or (S.drag and S.drag.from ~= 'item') or fetching) or false)
   return open
 end
 
@@ -2075,6 +2114,7 @@ local function cleanup()
   cleaned = true
   item_preview_stop()
   rec_play_stop()
+  recorder_hold(false)
   if job and job.state ~= 'done' and job.state ~= 'failed' then export_cancel() end
   reaper.gmem_attach(prev_gmem or '')
 end

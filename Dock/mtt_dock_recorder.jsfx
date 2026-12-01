@@ -8,6 +8,13 @@ desc:mtt_dock recorder
 // the master output (hold-to-listen in the dock) and hands chunks of it over
 // for the drag-out to the timeline.
 //
+// Snapshot: while the dock holds its view still (mouse over it, a drag, an
+// export), nothing it shows may be overwritten. The recorder then keeps
+// recording into a side queue instead of the ring; once the dock lets go,
+// the queue is moved into the ring a slice per block. Frames are numbered
+// the same either way (W counts them all): the ring holds the frames before
+// ring_end = W - q_n, the queue those from ring_end on.
+//
 // All exchange with mtt_dock.lua goes through gmem "mtt_dock": the G_*/L_*
 // slots below must match the ones in mtt_dock.lua.
 //
@@ -17,7 +24,7 @@ desc:mtt_dock recorder
 // background, or it was removed), the instance now running takes over after
 // 0.3 s and publishes its own recording (header, peaks, segments) with a new
 // generation, so the dock starts over on it.
-// mtt_dock protocol: 2
+// mtt_dock protocol: 3
 
 options:gmem=mtt_dock maxmem=128000000
 in_pin:in 1
@@ -158,21 +165,24 @@ G_MAGIC = 0; G_PROTO = 1; G_HB = 2; G_GEN = 3; G_SRATE = 4; G_NCH = 5;
 G_CAP = 6; G_W = 7; G_K = 8; G_NB = 9; G_GATE = 10; G_LEVEL = 11;
 G_SEGTOT = 12; G_PLAYPOS = 13; G_EXPDONE = 14; G_EXPN = 15; G_EXPSTART = 16;
 G_INST = 17;                           // the owner instance's id
+G_SNAPW = 18; G_SNAPACK = 19;          // the snapshot's last frame, and the request it answers
+G_QFULL = 40;                          // 1 while the snapshot's queue is full (recording stopped)
 L_HB = 20; L_THR = 21; L_PRE = 22; L_HOLD = 23; L_LEN = 24; L_PAUSE = 25;
 L_PLAY = 26; L_PLAYID = 27; L_PLAYFROM = 28; L_EXPID = 29; L_EXPSTART = 30;
-L_EXPN = 31; L_CLEAR = 32; L_CFG = 33;
+L_EXPN = 31; L_CLEAR = 32; L_CFG = 33; L_SNAP = 34; L_SNAPID = 35;
 SEG_BASE = 64; SEGN = 2048;            // segment ring: (start, end) frame pairs, end = -1 while open
 PK_BASE = SEG_BASE + 2 * SEGN;         // peak ring: (max, min) per bin of K frames
 NB_MAX = 480000;                       // keeps the peak ring under EXP_BASE
-EXP_BASE = 1048576; EXP_FLOATS = 131072; // one export chunk, interleaved
-MAGIC = 7741; PROTO = 2;
+EXP_BASE = 1048576; EXP_FLOATS = 32768; // one export chunk, interleaved
+MAGIC = 7741; PROTO = 3;
 TAKEOVER = 0.3;                        // s of owner silence before another instance takes gmem
+MERGE_FRAMES = 16384;                  // queue frames moved into the ring per block
 
 // Local memory: one frame of input at TMP, this instance's own copies of the
-// segment and peak rings (gmem holds the owner's), the pre-roll ring, then the
-// main ring (interleaved frames). Frames are counted from the last reset (W);
-// wi / pre_wi / bslot / seg_slot are the matching ring positions, kept by
-// increment so no modulo runs on large numbers.
+// segment and peak rings (gmem holds the owner's), the pre-roll ring, the
+// main ring (interleaved frames), then the snapshot queue. wi / pre_wi /
+// bslot / seg_slot / q_head are ring positions kept by increment, so no
+// modulo runs on large numbers.
 TMP = 0;
 LSEG = 64;
 LPK = LSEG + 2 * SEGN;
@@ -184,6 +194,7 @@ own = 0; owner_hb = -1; owner_quiet = 0;
 
 cur_srate = 0; nch = 0; cur_len = 0;   // reset() runs on the first block
 play_id = gmem[L_PLAYID]; exp_id = gmem[L_EXPID]; clear_id = gmem[L_CLEAR];
+snap_id = gmem[L_SNAPID];
 lua_hb = gmem[L_HB]; lua_quiet = 1000000000;
 
 // This instance's recording into gmem: header, peaks, segments; then a new
@@ -201,19 +212,25 @@ function publish_all() local(i)
   gmem[G_GEN] += 1;
 );
 
-function reset() local(i)
+function reset() local(i, room)
 (
   cur_srate = srate; nch = nch_host; cur_len = want_len;
   K = max(16, floor(srate / 750));
   PRE_MAX = ceil(0.5 * srate);
   BUF = PRE_BASE + PRE_MAX * nch;
-  cap = min(floor(cur_len * srate), floor((__memtop() - BUF) / nch));
+  // Frames that fit after the pre-roll: two thirds for the ring, the rest
+  // (up to the ring's length) for the snapshot queue.
+  room = floor((__memtop() - BUF) / nch);
+  cap = min(floor(cur_len * srate), floor(room * 2 / 3));
   nb = min(floor(cap / K), NB_MAX);
   cap = nb * K;
+  QBUF = BUF + cap * nch;
+  qcap = min(cap, room - cap);
   W = 0; wi = 0; kc = 0; bslot = 0; pmax = 0; pmin = 0;
   rec = 0; hold = 0; pre_wi = 0; pre_count = 0; last_end_valid = 0;
   seg_tot = 0; seg_slot = 0; last_slot = 0;
   playing = 0; pgain = 0; rp = 0;
+  snap_on = 0; q_n = 0; q_head = 0;
   i = 0;
   loop(2 * nb, LPK[i] = 0; i += 1;);
   i = 0;
@@ -235,10 +252,33 @@ function put_seg(s, k, v)
   own ? gmem[SEG_BASE + 2 * s + k] = v;
 );
 
-// Appends the frame at p to the main ring and to the current peak bin.
-function main_put(p) local(c, v, q)
+// Where frame f lives: the ring before ring_end, the queue from there on.
+// Valid for ring_end - cap <= f < W.
+function frame_ptr(f) local(re, idx)
 (
-  q = BUF + wi * nch;
+  re = W - q_n;
+  f >= re ? (
+    idx = q_head + (f - re); idx >= qcap ? idx -= qcap;
+    QBUF + idx * nch;
+  ) : (
+    idx = wi - (re - f); idx < 0 ? idx += cap;
+    BUF + idx * nch;
+  );
+);
+
+// Appends the frame at p after the last one (to the ring, or to the queue
+// while a snapshot holds or the queue is still being moved), and to the
+// current peak bin.
+function main_put(p) local(c, v, q, idx)
+(
+  snap_on || q_n > 0 ? (
+    idx = q_head + q_n; idx >= qcap ? idx -= qcap;
+    q = QBUF + idx * nch;
+    q_n += 1;
+  ) : (
+    q = BUF + wi * nch;
+    wi += 1; wi >= cap ? wi = 0;
+  );
   c = 0;
   loop(nch,
     v = p[c];
@@ -247,7 +287,6 @@ function main_put(p) local(c, v, q)
     v < pmin ? pmin = v;
     c += 1;
   );
-  wi += 1; wi >= cap ? wi = 0;
   W += 1;
   kc += 1;
   kc >= K ? (
@@ -336,10 +375,35 @@ idle = hp_flags & 4; // an inactive project's recorder neither records nor touch
   fstep = 1 / (0.005 * srate); // 5 ms fades on playback start/stop
 
   // The dock counts as present while its heartbeat moves: if it stops (the
-  // script crashed or was closed mid-play), playback and pause are dropped.
+  // script crashed or was closed mid-play), playback, pause and snapshot are dropped.
   gmem[L_HB] != lua_hb ? ( lua_hb = gmem[L_HB]; lua_quiet = 0; ) : lua_quiet += samplesblock;
   lua_alive = lua_quiet < srate;
   paused = own && lua_alive && gmem[L_PAUSE] > 0;
+
+  // Snapshot: a new request starts one (its last frame is W now); none
+  // wanted lets the queue move into the ring.
+  want_snap = own && lua_alive && gmem[L_SNAP] > 0;
+  want_snap && gmem[L_SNAPID] != snap_id ? (
+    snap_id = gmem[L_SNAPID];
+    snap_on = 1;
+    gmem[G_SNAPW] = W;
+    gmem[G_SNAPACK] = snap_id;
+  );
+  !want_snap ? snap_on = 0;
+  !snap_on && q_n > 0 ? (
+    m = min(q_n, MERGE_FRAMES);
+    loop(4,
+      m > 0 ? (
+        run = min(m, min(qcap - q_head, cap - wi));
+        memcpy(BUF + wi * nch, QBUF + q_head * nch, run * nch);
+        wi += run; wi >= cap ? wi = 0;
+        q_head += run; q_head >= qcap ? q_head = 0;
+        q_n -= run; m -= run;
+      );
+    );
+  );
+  // Room for one more block and a pre-roll, or the recording stops.
+  q_full = (snap_on || q_n > 0) && q_n + pre_frames + samplesblock + 2 > qcap;
 
   own ? (
     gmem[G_MAGIC] = MAGIC; gmem[G_PROTO] = PROTO; gmem[G_HB] += 1;
@@ -359,17 +423,16 @@ idle = hp_flags & 4; // an inactive project's recorder neither records nor touch
       exp_id = gmem[L_EXPID];
       es = floor(gmem[L_EXPSTART]);
       en = min(floor(gmem[L_EXPN]), floor(EXP_FLOATS / nch));
-      oldest = max(0, W - cap);
+      oldest = max(0, W - q_n - cap);
       es < oldest || en < 1 || es + en > W ? (
         en = -1;
       ) : (
-        idx = wi - (W - es); idx < 0 ? idx += cap;
-        j = 0;
+        j = 0; f = es;
         loop(en,
-          p = BUF + idx * nch;
+          p = frame_ptr(f);
           c = 0;
           loop(nch, gmem[EXP_BASE + j] = p[c]; j += 1; c += 1;);
-          idx += 1; idx >= cap ? idx = 0;
+          f += 1;
         );
       );
       gmem[G_EXPSTART] = es; gmem[G_EXPN] = en; gmem[G_EXPDONE] = exp_id;
@@ -379,11 +442,12 @@ idle = hp_flags & 4; // an inactive project's recorder neither records nor touch
     gmem[G_GATE] = rec;
     gmem[G_LEVEL] = blk_peak;
     gmem[G_PLAYPOS] = playing || pgain > 0 ? rp : -1;
+    gmem[G_QFULL] = q_full;
   ) : (
     // Not the owner: the dock's requests are someone else's; keep up with
     // their ids so none is answered late after a takeover.
-    play_id = gmem[L_PLAYID]; exp_id = gmem[L_EXPID];
-    playing = 0;
+    play_id = gmem[L_PLAYID]; exp_id = gmem[L_EXPID]; snap_id = gmem[L_SNAPID];
+    playing = 0; snap_on = 0;
   );
   blk_peak = 0;
   // The bin being filled, so the live edge shows before the bin completes.
@@ -396,26 +460,27 @@ idle = hp_flags & 4; // an inactive project's recorder neither records nor touch
   loop(nch, v = spl(c); TMP[c] = v; v = abs(v); v > lvl ? lvl = v; c += 1;);
   lvl > blk_peak ? blk_peak = lvl;
 
+  // A full snapshot queue stops the recording as a pause does.
+  stop = paused || q_full;
   rec ? (
-    paused ? end_segment() : (
+    stop ? end_segment() : (
       lvl >= thr_lin ? hold = hold_frames : (
         hold -= 1;
         hold <= 0 ? end_segment();
       );
     );
   ) : (
-    !paused && lvl >= thr_lin ? start_segment();
+    !stop && lvl >= thr_lin ? start_segment();
   );
   rec ? main_put(TMP) : pre_put(TMP);
 
   // Playback goes into the output only (after the input was recorded).
   playing || pgain > 0 ? (
     pgain = playing ? min(1, pgain + fstep) : max(0, pgain - fstep);
-    oldest = max(0, W - cap);
+    oldest = max(0, W - q_n - cap);
     rp < oldest ? rp = oldest;
     rp < W ? (
-      idx = wi - (W - rp); idx < 0 ? idx += cap;
-      p = BUF + idx * nch;
+      p = frame_ptr(rp);
       c = 0;
       loop(nch, spl(c) += p[c] * pgain; c += 1;);
       rp += 1;
@@ -435,6 +500,7 @@ idle ? (
     own ? "" : "   (another recorder is shown in the dock)");
   gfx_drawstr(#line1);
   gfx_x = 10; gfx_y = 30;
-  sprintf(#line2, "%s   %.1f s recorded", rec ? "recording" : "waiting for sound", min(W, cap) / max(1, cur_srate));
+  sprintf(#line2, "%s   %.1f s recorded%s", rec ? "recording" : "waiting for sound", min(W, cap) / max(1, cur_srate),
+    snap_on ? "   (snapshot held by the dock)" : "");
   gfx_drawstr(#line2);
 );
