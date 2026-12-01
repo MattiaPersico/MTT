@@ -66,19 +66,29 @@ local MENU_SELECTED_HOVER = 0xAE7229FF
 local MENU_SELECTED_ACTIVE = 0x84541AFF
 local MENU_LABEL_W = 70      -- left column of the label/field rows
 local MENU_FIELD_W = 320
-local menu_font = nil
+-- The menu look itself: Lib/mtt_ui.lua, beside this script (ReaPack) or in
+-- Lib/ above it (repository).
+local menu_ui
 do
-    local ok, f = pcall(function()
-        local font = reaper.ImGui_CreateFont("sans-serif")
-        reaper.ImGui_Attach(ctx, font)
-        return font
-    end)
-    if ok then
-        menu_font = f
+    local UI
+    local dir = debug.getinfo(1, "S").source:match[[^@?(.*[\/])[^\/]-$]]
+    for _ = 0, 3 do
+        for _, p in ipairs({ dir .. "mtt_ui.lua", dir .. "Lib/mtt_ui.lua" }) do
+            if not UI and reaper.file_exists(p) then UI = dofile(p) end
+        end
+        dir = dir .. "../"
     end
+    if not UI then
+        reaper.MB("mtt_ui.lua is missing: reinstall mtt_Shelf.", "mtt_Shelf", 0)
+        return
+    end
+    menu_ui = UI.new(ImGui, ctx, {
+        font_size_docked = MENU_FONT_SIZE,
+        palette = { [ImGui.Col_PopupBg] = 0x202223FF, [ImGui.Col_Border] = 0x464A49FF,
+                    [ImGui.Col_ScrollbarBg] = 0x00000000 },
+        vars = { [ImGui.StyleVar_FrameBorderSize] = { 0 }, [ImGui.StyleVar_PopupBorderSize] = { 1 } },
+    })
 end
-local menu_pushed_colors = 0
-local menu_pushed_vars = 0
 
 -- Dimensioni del layout a scaffale: altezza fissa dei bottoni favorite (la
 -- larghezza la definisce il testo), distanza orizzontale tra due bottoni della
@@ -1641,91 +1651,16 @@ function render_fx_drag_preview()
     reaper.ImGui_PopStyleVar(ctx, 3)
 end
 
--- Colours of the menu look: mtt_FmodSync's palette, then the theme shades
--- over it (as theme_palette in FMOD Sync Mini, read every time: the theme may
--- change while the shelf is open).
-function menu_style_colors()
-    local out = {
-        {reaper.ImGui_Col_WindowBg(), 0x191A1BFF}, {reaper.ImGui_Col_PopupBg(), 0x202223FF},
-        {reaper.ImGui_Col_TitleBg(), 0x202223FF}, {reaper.ImGui_Col_TitleBgActive(), 0x292B2CFF},
-        {reaper.ImGui_Col_Text(), 0xECEEEBFF}, {reaper.ImGui_Col_TextDisabled(), 0xA6AAA8FF},
-        {reaper.ImGui_Col_Separator(), 0x464A49FF}, {reaper.ImGui_Col_Border(), 0x464A49FF},
-        {reaper.ImGui_Col_FrameBg(), 0x2D3031FF}, {reaper.ImGui_Col_FrameBgHovered(), 0x373B3CFF},
-        {reaper.ImGui_Col_FrameBgActive(), 0x3C4142FF}, {reaper.ImGui_Col_Button(), 0x303435FF},
-        {reaper.ImGui_Col_ButtonHovered(), 0x414948FF}, {reaper.ImGui_Col_ButtonActive(), 0x4D5956FF},
-        {reaper.ImGui_Col_CheckMark(), MENU_ACCENT}, {reaper.ImGui_Col_Header(), 0x3A3328FF},
-        {reaper.ImGui_Col_HeaderHovered(), 0x4D4129FF}, {reaper.ImGui_Col_HeaderActive(), MENU_SELECTED},
-        {reaper.ImGui_Col_TextSelectedBg(), 0xE89B3C66},
-        {reaper.ImGui_Col_ScrollbarBg(), 0x00000000},
-        {reaper.ImGui_Col_ScrollbarGrab(), 0x58534AFF}, {reaper.ImGui_Col_ScrollbarGrabHovered(), 0x756A4FFF},
-        {reaper.ImGui_Col_ScrollbarGrabActive(), MENU_ACCENT},
-    }
-    local native = reaper.GetThemeColor("col_main_bg", 0)
-    if not native or native == -1 then
-        return out
-    end
-    local r, g, b = reaper.ColorFromNative(native)
-    local light = (0.299 * r + 0.587 * g + 0.114 * b) > 128
-    local function shade(d)
-        if light then
-            d = -d
-        end
-        local function c(v)
-            return math.max(0, math.min(255, v + d))
-        end
-        return (c(r) << 24) | (c(g) << 16) | (c(b) << 8) | 0xFF
-    end
-    local theme = {
-        {reaper.ImGui_Col_WindowBg(), shade(0)}, {reaper.ImGui_Col_PopupBg(), shade(10)},
-        {reaper.ImGui_Col_FrameBg(), shade(20)}, {reaper.ImGui_Col_FrameBgHovered(), shade(30)},
-        {reaper.ImGui_Col_FrameBgActive(), shade(36)},
-        {reaper.ImGui_Col_Button(), shade(26)}, {reaper.ImGui_Col_ButtonHovered(), shade(38)},
-        {reaper.ImGui_Col_ButtonActive(), shade(48)},
-        {reaper.ImGui_Col_Separator(), shade(34)}, {reaper.ImGui_Col_Border(), shade(30)},
-    }
-    for _, pair in ipairs(theme) do
-        out[#out + 1] = pair
-    end
-    if light then
-        out[#out + 1] = {reaper.ImGui_Col_Text(), 0x1E1F20FF}
-        out[#out + 1] = {reaper.ImGui_Col_TextDisabled(), 0x5E6260FF}
-    end
-    return out
-end
-
 -- Pushed before the popups open (window padding, rounding and colours are
--- read at BeginPopup) and popped after the last one ends. Overrides the
--- docked shelf's bordered frames (FrameBorderSize 1, FramePadding 4,1).
+-- read at BeginPopup) and popped after the last one ends: the shared MTT look
+-- (Lib/mtt_ui.lua) docked, as FMOD Sync Mini, with the popup's own border and
+-- no frame borders (overrides the docked shelf's FrameBorderSize 1).
 function push_menu_style()
-    reaper.ImGui_PushFont(ctx, menu_font, MENU_FONT_SIZE)
-    local colors = menu_style_colors()
-    for _, pair in ipairs(colors) do
-        reaper.ImGui_PushStyleColor(ctx, pair[1], pair[2])
-    end
-    menu_pushed_colors = #colors
-    local vars = {
-        {reaper.ImGui_StyleVar_WindowRounding(), 0}, {reaper.ImGui_StyleVar_ChildRounding(), 0},
-        {reaper.ImGui_StyleVar_PopupRounding(), 0}, {reaper.ImGui_StyleVar_ScrollbarRounding(), 0},
-        {reaper.ImGui_StyleVar_GrabRounding(), 0}, {reaper.ImGui_StyleVar_FrameRounding(), 0},
-        {reaper.ImGui_StyleVar_FrameBorderSize(), 0}, {reaper.ImGui_StyleVar_PopupBorderSize(), 1},
-        {reaper.ImGui_StyleVar_WindowPadding(), 10, 8},
-        {reaper.ImGui_StyleVar_ItemSpacing(), 8, 5},
-        {reaper.ImGui_StyleVar_FramePadding(), 9, 3},
-    }
-    for _, v in ipairs(vars) do
-        if v[3] then
-            reaper.ImGui_PushStyleVar(ctx, v[1], v[2], v[3])
-        else
-            reaper.ImGui_PushStyleVar(ctx, v[1], v[2])
-        end
-    end
-    menu_pushed_vars = #vars
+    menu_ui.push({ docked = true })
 end
 
 function pop_menu_style()
-    reaper.ImGui_PopStyleVar(ctx, menu_pushed_vars)
-    reaper.ImGui_PopStyleColor(ctx, menu_pushed_colors)
-    reaper.ImGui_PopFont(ctx)
+    menu_ui.pop()
 end
 
 -- The primary button of a menu, in the accent (accent_button in mtt_FmodSync).
