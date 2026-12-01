@@ -54,7 +54,7 @@
   </category>
       <category name="EnvelopeStealer">
     <reapack name="mtt_envelope_stealer.lua" type="script" desc="Envelope Stealer">
-      <version name="0.24" author="Mattia Persico" time="2026-12-01T19:55:47Z">
+      <version name="0.25" author="Mattia Persico" time="2026-12-01T20:04:00Z">
           <source main="main" file="mtt_envelope_stealer.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/EnvelopeStealer/mtt_envelope_stealer.lua</source>
           <source file="mtt_ui.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/Lib/mtt_ui.lua</source>
       </version>
