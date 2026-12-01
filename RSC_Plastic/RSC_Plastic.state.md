@@ -1,12 +1,15 @@
 # RSC_Plastic — where we left off
 
-updated: 2026-11-26
-- Done:
-  - `doCheckoutInteractive` (monitor menu Check-Out + one-shot checkout script) now runs the up-to-date check on every checkout, not only from the save flow: if the .rpp local changeset is the server's latest, it does `cm co` directly (no close / discard / update / reopen, open project untouched). Not determinable (no history, private, cm error) -> old full flow. Direct checkout failing with a non-lock error -> offers the full flow.
-  - New "Release Lock" in the monitor menu (enabled when checked out), `doReleaseLockFlow` in the lib: allowed only when local and server .rpp changesets match; runs `cm partial undocheckout <dir> --keepchanges` (lock released, files on disk untouched, no close / reopen). Success is judged by `fileinfo` afterwards (.rpp no longer checked out), not by the exit code. Mismatch or not comparable -> points to Revert.
-  - Monitor bumped to 1.5.
+updated: 2026-12-01
+- Done (repo audit, monitor 1.6):
+  - Check-in comment on macOS/Linux: `$`, backtick and `\` are escaped before the comment goes between double quotes in the temporary `.sh`. Before, the shell expanded them ("Mix $5" was committed as "Mix "). Checked by writing the escaped comment into a real `.sh` and running it with `sh`: the text came out unchanged.
+  - Check-in with a `%` in the project name no longer stops with "invalid use of '%' in replacement string": the name is escaped before `gsub`. Checked in Lua with "Mix 100%".
+  - The monitor clears its published state in `reaper.atexit`, whatever stops it. Before, only the Quit menu cleared it, and `mtt_plastic_save`'s fast path could keep saving on a stale "checked out".
+  - `parseMaxChangeset` no longer reassigns its `for` variable (refused by Lua 5.5; REAPER runs 5.4).
 - Not done:
   - No one-shot wrapper script for Release Lock (would need a new `index.xml` source entry); only the monitor menu has it.
+  - Not changed, reported in the audit: after "Close current project tab" (40860) the checkout and revert flows do not check that the tab really closed; messages are in Italian in `mtt_plastic_save.lua` and in English elsewhere.
 - Waiting on:
+  - The user's test of the 1.6 changes in REAPER: a check-in with the comment `Mix $5` must show `Mix $5` in Plastic; stop the monitor by running its action again, then Save (Plastic) must ask cm again (no fast path).
   - The user's test in REAPER of the direct checkout (fresh session, up-to-date project) and of the out-of-date case (must still go through the full flow).
   - The user's test of Release Lock: `--keepchanges` on a directory path with `partial undocheckout` is taken from the cm docs, not run yet.

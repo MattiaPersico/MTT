@@ -238,8 +238,8 @@ end
 -- Estrae il changeset massimo da un output che contiene id numerici (history).
 function M.parseMaxChangeset(out)
   local maxcs = nil
-  for n in tostring(out or ''):gmatch('%d+') do
-    n = tonumber(n)
+  for digits in tostring(out or ''):gmatch('%d+') do
+    local n = tonumber(digits)
     if not maxcs or n > maxcs then maxcs = n end
   end
   return maxcs
@@ -341,6 +341,10 @@ local function sanitizeComment(comment)
   if M.is_windows then
     -- caratteri speciali di cmd/bat
     comment = comment:gsub('[%%%^&<>|]', ' ')
+  else
+    -- dentro le virgolette doppie dello script .sh, $ ` e \ restano attivi:
+    -- "Mix $5" diventava "Mix ". Il backslash li rende letterali.
+    comment = comment:gsub('[\\$`]', '\\%0')
   end
   return comment
 end
@@ -498,7 +502,8 @@ function M.doCheckinFlow(proj_path)
 
   local proj_name = reaper.GetProjectName(0, ''):gsub('%.[Rr][Pp][Pp]$', '')
   local template  = M.getSetting('comment_template', '$PROJECT Update')
-  local default   = template:gsub('%$PROJECT', proj_name)
+  -- % nel nome farebbe fallire gsub ("invalid use of '%' in replacement string")
+  local default   = template:gsub('%$PROJECT', (proj_name:gsub('%%', '%%%%')))
 
   local ok, comment = reaper.GetUserInputs(title, 1, 'Comment:,extrawidth=250', default)
   if not ok then return end

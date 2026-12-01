@@ -24,7 +24,7 @@
 --   viola   : progetto nuovo, da importare al check-in
 
 local major_version = 1
-local minor_version = 5
+local minor_version = 6
 
 local script_dir = debug.getinfo(1, 'S').source:match('@(.*)[/\\]')
 local LIB = dofile(script_dir .. '/mtt_plastic_lib.lua')
@@ -390,9 +390,11 @@ local function loop()
 
   if not want_quit then
     reaper.defer(loop)
-  else
-    LIB.setRT('state', '')
   end
 end
 
+-- However the monitor stops (Quit, the action run again, Terminate instances,
+-- an error), the published state goes: mtt_plastic_save's fast path must not
+-- trust a "checked out" that nothing refreshes any more.
+reaper.atexit(function() LIB.setRT('state', '') end)
 reaper.defer(loop)
