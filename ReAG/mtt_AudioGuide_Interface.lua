@@ -9,7 +9,7 @@
 
 -- Script Name and Version
 local major_version = 0
-local minor_version = 26
+local minor_version = 27
 
 local name = 'AudioGuide Interface ' .. tostring(major_version) .. '.' .. tostring(minor_version)
 -- Reaper ImGui Stuff
@@ -1346,7 +1346,7 @@ function mainWindow()
       reaper.ImGui_PopFont(ctx)
       reaper.ImGui_PushFont(ctx, font_header)
       reaper.ImGui_SameLine(ctx);
-      reaper.ImGui_SetCursorPosX(ctx, reaper.ImGui_GetStyleVar(ctx, reaper.ImGui_StyleVar_WindowPadding()));
+      reaper.ImGui_SetCursorPosX(ctx, (reaper.ImGui_GetStyleVar(ctx, reaper.ImGui_StyleVar_WindowPadding()))); -- x only: GetStyleVar returns x, y
       
       -- no third argument: p_visible = false means "do not display the header"
       if reaper.ImGui_CollapsingHeader(ctx, 'Target Sound File Parameters') then
