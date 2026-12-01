@@ -1,5 +1,5 @@
 local major_version = 0
-local minor_version = 2
+local minor_version = 3
 
 -- Sample rate target al quale commutare il progetto prima di registrare.
 -- Impostalo una volta: lo script lo applica, lo stop lo ripristina.
@@ -14,19 +14,24 @@ local MAX_TIMEOUT = 3
 
 local proj = 0
 
--- Sample rate attuale del progetto, da salvare prima di commutare.
+-- Sample rate attuale del progetto e flag "usa il rate del progetto", da
+-- salvare prima di commutare.
 local cur_rate = reaper.GetSetProjectInfo(proj, "PROJECT_SRATE", 0, false)
+local cur_use = reaper.GetSetProjectInfo(proj, "PROJECT_SRATE_USE", 0, false)
 
--- Salva lo stato nel file temporaneo prima di commutare.
+-- Salva lo stato nel file temporaneo prima di commutare: "<rate> <use>".
 local file = io.open(TEMP_FILE, "w")
 if file then
-  file:write(string.format("%d\n", cur_rate))
+  file:write(string.format("%d %d\n", cur_rate, cur_use))
   file:close()
 end
 
--- Commuta al rate target: imposta il rate, poi forza "usa il rate del progetto"
--- (altrimenti, con USE=0, il progetto continuerebbe a seguire il rate globale).
+-- Commuta al rate target: imposta il rate, poi forza "usa il rate del progetto".
+-- PROJECT_SRATE e' ignorato finche' PROJECT_SRATE_USE non vale 1 (scheda di
+-- GetSetProjectInfo): con USE=0 il progetto resterebbe sul rate globale, il
+-- polling scadrebbe e la registrazione non partirebbe.
 reaper.GetSetProjectInfo(proj, "PROJECT_SRATE", TARGET_SR, true)
+reaper.GetSetProjectInfo(proj, "PROJECT_SRATE_USE", 1, true)
 reaper.Audio_Quit()
 reaper.Audio_Init()
 local start_time = reaper.time_precise()
