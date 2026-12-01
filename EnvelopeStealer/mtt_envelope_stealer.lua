@@ -12,7 +12,7 @@
 
  APPUNTI ]]
 local major_version = 0
-local minor_version = 23
+local minor_version = 24
 
 local name = "Envelope Stealer " .. tostring(major_version) .. "." .. tostring(minor_version)
 
@@ -31,14 +31,19 @@ local sizeConstraintsCallback = [=[
 
 local EEL_DUMMY_FUNCTION = reaper.ImGui_CreateFunctionFromEEL(sizeConstraintsCallback)
 
-local MAIN_WINDOW_WIDTH = 550
-local MAIN_WINDOW_HEIGHT = 900
+-- Horizontal layout (asked by the user, 2026-12-01): three columns side by
+-- side, the curve in the middle growing with the window's width.
+local MAIN_WINDOW_WIDTH = 1180
+local MAIN_WINDOW_MAX_WIDTH = 1900
+local MAIN_WINDOW_HEIGHT = 430
+local SOURCE_COLUMN_W = 330
+local TARGET_COLUMN_W = 330
+local COLUMN_GAP = 16
 
 local PLOT_WINDOW_HEIGHT = 230
 
--- The shared MTT look (Lib/mtt_ui.lua, as FMOD Sync). This window keeps its
--- fixed 550 x 900 layout (NoResize, NoScrollbar): its text size stays 13, the
--- size it was drawn at, so nothing falls off the bottom.
+-- The shared MTT look (Lib/mtt_ui.lua, as FMOD Sync) with ImGui's default
+-- spacing, which the plot's drawing offsets assume; text at 13.
 package.path = reaper.ImGui_GetBuiltinPath() .. "/?.lua;" .. package.path
 local ImGui = require "imgui" "0.10"
 local script_path = debug.getinfo(1, "S").source:match[[^@?(.*[\/])[^\/]-$]]
@@ -60,7 +65,16 @@ if not UI then
 end
 local FONT_SIZE = 13
 local SMALL_FONT_SIZE = 11 -- the dB labels and the drop target's time
-local ui = UI.new(ImGui, ctx, { font_size = FONT_SIZE })
+local ui = UI.new(ImGui, ctx, { font_size = FONT_SIZE,
+    vars = { [ImGui.StyleVar_WindowPadding] = { 8, 8 }, [ImGui.StyleVar_ItemSpacing] = { 8, 4 },
+             [ImGui.StyleVar_FramePadding] = { 4, 3 } } })
+
+-- A column of the main window: a child as tall as the window, no scrollbar.
+-- Returns what BeginChild returns: EndChild only when true.
+local function BeginColumn(id, width)
+    return reaper.ImGui_BeginChild(ctx, id, width, 0, reaper.ImGui_ChildFlags_None(),
+        reaper.ImGui_WindowFlags_NoScrollbar() | reaper.ImGui_WindowFlags_NoScrollWithMouse())
+end
 
 function SetButtonState(set)
     local _, _, sec, cmd = reaper.get_action_context()
@@ -833,7 +847,7 @@ function plotWindow()
 
     local drawlist = reaper.ImGui_GetWindowDrawList(ctx)
     local rect_x, rect_y = reaper.ImGui_GetCursorScreenPos(ctx)
-    local rect_width = reaper.ImGui_GetWindowWidth(ctx)
+    local rect_width = reaper.ImGui_GetContentRegionAvail(ctx) -- the curve column's width
 
     --reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_ChildRounding(), 0)
 
@@ -841,7 +855,7 @@ function plotWindow()
         reaper.ImGui_BeginChild(
             ctx,
             "PlotWindow",
-            reaper.ImGui_GetWindowWidth(ctx) - 15,
+            rect_width,
             PLOT_WINDOW_HEIGHT,
             reaper.ImGui_ChildFlags_FrameStyle() | reaper.ImGui_ChildFlags_AutoResizeX() |
                 reaper.ImGui_ChildFlags_AutoResizeY() |
@@ -900,7 +914,7 @@ function plotWindow()
             reaper.ImGui_GetForegroundDrawList(ctx),
             rect_x - 1,
             rect_y - 1,
-            rect_x + rect_width - 15 + 1,
+            rect_x + rect_width + 1,
             rect_y + PLOT_WINDOW_HEIGHT + 1,
             reaper.ImGui_ColorConvertDouble4ToU32(0.3, 0.3, 0.3, 1),
             0,
@@ -913,7 +927,7 @@ function plotWindow()
                 drawlist,
                 rect_x - 1,
                 rect_y - 1,
-                rect_x + rect_width - 15 + 1,
+                rect_x + rect_width + 1,
                 rect_y + PLOT_WINDOW_HEIGHT + 1,
                 reaper.ImGui_ColorConvertDouble4ToU32(0.3, 0.3, 0.3, 0.5),
                 0,
@@ -924,7 +938,7 @@ function plotWindow()
                 reaper.ImGui_GetForegroundDrawList(ctx),
                 rect_x - 1,
                 rect_y - 1,
-                rect_x + rect_width - 15 + 1,
+                rect_x + rect_width + 1,
                 rect_y + PLOT_WINDOW_HEIGHT + 1,
                 reaper.ImGui_ColorConvertDouble4ToU32(0.8, 0.8, 0.8, 1),
                 0,
@@ -936,7 +950,7 @@ function plotWindow()
 
             reaper.ImGui_SetCursorScreenPos(
                 ctx,
-                guide_text_x + reaper.ImGui_GetWindowWidth(ctx) * 0.5 - 150,
+                guide_text_x + rect_width * 0.5 - 110,
                 guide_text_y + PLOT_WINDOW_HEIGHT * 0.5 - 10
             )
 
@@ -1118,6 +1132,12 @@ function mainWindow()
         end
     end
 
+    -- Three columns, in the order of the work: the reference and its analysis,
+    -- the curve and what shapes it, the drop target.
+    local avail_w = reaper.ImGui_GetContentRegionAvail(ctx)
+    local curve_w = math.max(200, avail_w - SOURCE_COLUMN_W - TARGET_COLUMN_W - 2 * COLUMN_GAP)
+
+    if BeginColumn("##source", SOURCE_COLUMN_W) then
     -- SET REF_ITEM BUTTON
 
     reaper.ImGui_BeginDisabled(ctx, reaper.CountSelectedMediaItems(0) == 0)
@@ -1153,7 +1173,7 @@ function mainWindow()
             stringNeedBig = string.sub(stringNeedBig, 0, 90) .. "..."
         end
 
-        reaper.ImGui_SameLine(ctx)
+        -- under the button: the column is narrow for a name beside it
         TextLink(
             ctx,
             stringNeedBig,
@@ -1217,6 +1237,40 @@ function mainWindow()
     updateAfterSliderValueChange(retval, true)
 
 
+    reaper.ImGui_EndDisabled(ctx)
+
+    -- CONTINUOUS ENVELOPE TOGGLE
+
+    reaper.ImGui_BeginDisabled(ctx, REF_ITEM == -1)
+
+    reaper.ImGui_NewLine(ctx)
+    local retval, v =
+        reaper.ImGui_Checkbox(ctx, "##Update analysis only on slider release", update_only_on_slider_release)
+
+    if retval then
+        update_only_on_slider_release = v
+    end
+
+    reaper.ImGui_SameLine(ctx)
+    reaper.ImGui_TextWrapped(ctx, "Update analysis only on slider release")
+
+    reaper.ImGui_EndDisabled(ctx)
+
+        reaper.ImGui_EndChild(ctx)
+    end
+
+    reaper.ImGui_SameLine(ctx, 0, COLUMN_GAP)
+    if BeginColumn("##curve", curve_w) then
+    -- ENVELOPE PLOT WINDOW
+
+    reaper.ImGui_NewLine(ctx)
+
+    plotWindow()
+
+    reaper.ImGui_NewLine(ctx)
+
+    reaper.ImGui_BeginDisabled(ctx, not REF_ANALYSIS_DONE)
+
     local retval, v = reaper.ImGui_SliderDouble(ctx, "Scale", scaling_factor, -10, 10)
 
     if retval and REF_ITEM ~= -1 then
@@ -1238,23 +1292,23 @@ function mainWindow()
 
     reaper.ImGui_EndDisabled(ctx)
 
-    -- CONTINUOUS ENVELOPE TOGGLE
+    reaper.ImGui_BeginDisabled(ctx, not REF_ANALYSIS_DONE)
 
-    reaper.ImGui_BeginDisabled(ctx, REF_ITEM == -1)
+    local retval, v = reaper.ImGui_SliderDouble(ctx, "Post Analysis Offset (dB)", envelope_offset, -150, 90)
 
-    reaper.ImGui_NewLine(ctx)
-    local retval, v =
-        reaper.ImGui_Checkbox(ctx, "##Update analysis only on slider release", update_only_on_slider_release)
-
-    if retval then
-        update_only_on_slider_release = v
+    if retval and REF_ITEM ~= -1 then
+        envelope_offset = v
     end
 
-    reaper.ImGui_SameLine(ctx)
-    reaper.ImGui_Text(ctx, "Update analysis only on slider release")
+    updateAfterSliderValueChange(retval, false)
 
     reaper.ImGui_EndDisabled(ctx)
 
+        reaper.ImGui_EndChild(ctx)
+    end
+
+    reaper.ImGui_SameLine(ctx, 0, COLUMN_GAP)
+    if BeginColumn("##target", TARGET_COLUMN_W) then
     -- IMPOSE ENVELOPE ON ITEMS TOGGLE
 
     reaper.ImGui_NewLine(ctx)
@@ -1273,27 +1327,7 @@ function mainWindow()
     end
 
     reaper.ImGui_SameLine(ctx)
-    reaper.ImGui_Text(ctx, "Impose envelope on target item volume")
-
-    reaper.ImGui_EndDisabled(ctx)
-
-    -- ENVELOPE PLOT WINDOW
-
-    reaper.ImGui_NewLine(ctx)
-
-    plotWindow()
-
-    reaper.ImGui_NewLine(ctx)
-
-    reaper.ImGui_BeginDisabled(ctx, not REF_ANALYSIS_DONE)
-
-    local retval, v = reaper.ImGui_SliderDouble(ctx, "Post Analysis Offset (dB)", envelope_offset, -150, 90)
-
-    if retval and REF_ITEM ~= -1 then
-        envelope_offset = v
-    end
-
-    updateAfterSliderValueChange(retval, false)
+    reaper.ImGui_TextWrapped(ctx, "Impose envelope on target item volume")
 
     reaper.ImGui_EndDisabled(ctx)
 
@@ -1353,7 +1387,7 @@ function mainWindow()
     end
 
     reaper.ImGui_SameLine(ctx)
-    reaper.ImGui_Text(ctx, "Lock Last Drop Target")
+    reaper.ImGui_TextWrapped(ctx, "Lock Last Drop Target")
 
     reaper.ImGui_EndDisabled(ctx)
 
@@ -1369,11 +1403,12 @@ function mainWindow()
     end
 
     reaper.ImGui_SameLine(ctx)
-    reaper.ImGui_Text(ctx, "Automatically update Last Drop Target on paramters change")
+    reaper.ImGui_TextWrapped(ctx, "Automatically update Last Drop Target on paramters change")
 
     reaper.ImGui_EndDisabled(ctx)
+        reaper.ImGui_EndChild(ctx)
+    end
 end
-
 function EnsureTrackVolumeEnvelope(chunk)
     -- controlla se c'è già un envelope di volume
     if chunk:match("<VOLENV2") then
@@ -1765,7 +1800,7 @@ function loop()
         ctx,
         MAIN_WINDOW_WIDTH,
         MAIN_WINDOW_HEIGHT,
-        MAIN_WINDOW_WIDTH + 300,
+        MAIN_WINDOW_MAX_WIDTH,
         MAIN_WINDOW_HEIGHT,
         EEL_DUMMY_FUNCTION
     )
@@ -1773,7 +1808,6 @@ function loop()
     local flags =
         reaper.ImGui_WindowFlags_NoCollapse() | reaper.ImGui_WindowFlags_NoScrollbar() |
         reaper.ImGui_WindowFlags_NoScrollWithMouse() |
-        reaper.ImGui_WindowFlags_NoResize() |
         reaper.ImGui_WindowFlags_NoDocking()
 
     local mw_visible, mw_open = reaper.ImGui_Begin(ctx, name, true, flags)
