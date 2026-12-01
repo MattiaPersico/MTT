@@ -1,6 +1,6 @@
 -- my variant of the original spk77 script
 local major_version = 1
-local minor_version = 3
+local minor_version = 4
 
 local function GetSourceUpdates(track, fx, param, val, raw_val, fx_name)
   local pro_q = fx_name == "VST3: Pro-Q 3 (FabFilter)" or fx_name == "VST3: Pro-Q 4 (FabFilter)"
@@ -84,6 +84,9 @@ local function main()
 
   local track = reaper.CSurf_TrackFromID(trk_num, false)
   if not track then return end
+  -- Only the tracks locked at start are linked: a touch on any other track
+  -- (same FX in the same slot included) is not copied to them.
+  if not locked_tracks[track] then return end
   local guid = reaper.TrackFX_GetFXGUID(track, fx_idx)
   if not guid or guid == "" then return end
 
