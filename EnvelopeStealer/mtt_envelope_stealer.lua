@@ -12,7 +12,7 @@
 
  APPUNTI ]]
 local major_version = 0
-local minor_version = 21
+local minor_version = 22
 
 local name = "Envelope Stealer " .. tostring(major_version) .. "." .. tostring(minor_version)
 
@@ -958,17 +958,32 @@ function plotWindow()
     reaper.ImGui_PopFont(ctx)
 end
 
+-- Undo entry for the last drop target rewritten by a parameter change. The rewrites are
+-- made outside an undo block (a block per frame of a slider drag filled the undo history),
+-- so this records the project as it now is, once the edit is over. -1: all project state.
+function RecordTargetUpdate()
+    if auto_update and was_last_drop_on_item ~= nil and REF_ITEM ~= -1 then
+        reaper.Undo_OnStateChangeEx("Envelope Stealer: update last drop target", -1, -1)
+    end
+end
+
 -- Called right after a parameter slider; retval is what the slider returned.
 -- reanalyse: false for the parameters applied after the analysis (scale, limits, offset),
 -- which only need the plot and the last drop target refreshed.
 function updateAfterSliderValueChange(retval, reanalyse)
+    local released = reaper.ImGui_IsItemDeactivatedAfterEdit(ctx)
     -- continuous update reacts to every change of the value, the other mode only once the
     -- slider is let go
     if update_only_on_slider_release then
-        if not reaper.ImGui_IsItemDeactivatedAfterEdit(ctx) then
+        if not released then
             return
         end
     elseif not retval then
+        -- a drag ended on a frame that changed nothing: its writes are already done, the
+        -- undo entry for them is still due
+        if released then
+            RecordTargetUpdate()
+        end
         return
     end
 
@@ -995,10 +1010,13 @@ function updateAfterSliderValueChange(retval, reanalyse)
         end
     elseif reaper.ValidatePtr(last_envelope, "TrackEnvelope*") then
         local _, env_name = reaper.GetEnvelopeName(last_envelope)
-
-        reaper.Undo_BeginBlock()
         InsertTrackEnvelope(last_envelope, env_name ~= "Volume", last_cursor_position)
-        reaper.Undo_EndBlock("Envelope Dropped", 0)
+    end
+
+    -- One undo entry per edit, not per frame: while the slider is still held the writes wait
+    -- for the entry made when it is let go (or for a click / typed value, made now).
+    if not reaper.ImGui_IsItemActive(ctx) then
+        RecordTargetUpdate()
     end
 end
 
@@ -1249,6 +1267,7 @@ function mainWindow()
 
         if was_last_drop_on_item ~= nil and auto_update and was_last_drop_on_item == true then
             ApplyTakeEnvelope(last_take, last_envelope, impose_envelope_on_items)
+            RecordTargetUpdate()
         end
     end
 
@@ -1768,7 +1787,7 @@ function DragOutEnvelope()
                     SaveDropInformations(takeEnv, true, reaper.GetCursorPosition())
                 end
 
-                reaper.Undo_EndBlock("Envelope Dropped", 0)
+                reaper.Undo_EndBlock("Envelope Dropped", -1)
                 return
             end
         end --- BLOCCO DROP SU ITEM
@@ -1783,6 +1802,10 @@ function DragOutEnvelope()
 
                 local item = reaper.GetMediaItemTake_Item(take)
                 local env = reaper.GetTakeEnvelopeByName(take, "Volume")
+
+                -- opened before the chunk write, so that one undo also removes the envelope
+                -- created here, not only its points
+                reaper.Undo_BeginBlock()
 
                 if not reaper.ValidatePtr2(0, env, "TrackEnvelope*") then
                     local ret, str = reaper.GetItemStateChunk(item, "", false)
@@ -1802,11 +1825,11 @@ function DragOutEnvelope()
                 end
 
                 if not reaper.ValidatePtr2(0, env, "TrackEnvelope*") then
+                    reaper.Undo_EndBlock("Envelope Dropped", -1)
                     return
                 end
 
                 EnvelopeVis(env, true)
-                reaper.Undo_BeginBlock()
 
                 ApplyTakeEnvelope(take, env, impose_envelope_on_items)
 
@@ -1814,7 +1837,7 @@ function DragOutEnvelope()
                     SaveDropInformations(env, true, reaper.GetCursorPosition())
                 end
 
-                reaper.Undo_EndBlock("Envelope Dropped", 0)
+                reaper.Undo_EndBlock("Envelope Dropped", -1)
                 return
             end
         end
@@ -1825,6 +1848,9 @@ function DragOutEnvelope()
         if reaper.ValidatePtr(track, "MediaTrack*") and context == 2 then
             local destination_envelope = reaper.GetTrackEnvelopeByName(track, "Volume")
 
+            -- opened before the chunk write, so that one undo also removes the envelope
+            -- created here, not only its points
+            reaper.Undo_BeginBlock()
             if not reaper.ValidatePtr(destination_envelope, "TrackEnvelope*") then
                 local retval, str = reaper.GetTrackStateChunk(track, "", false)
                 if retval then
@@ -1833,11 +1859,11 @@ function DragOutEnvelope()
                 end
             end
             if not reaper.ValidatePtr(destination_envelope, "TrackEnvelope*") then
+                reaper.Undo_EndBlock("Envelope Dropped", -1)
                 return
             end
-            reaper.Undo_BeginBlock()
             InsertTrackEnvelope(destination_envelope, false, reaper.GetCursorPosition())
-            reaper.Undo_EndBlock("Envelope Dropped", 0)
+            reaper.Undo_EndBlock("Envelope Dropped", -1)
             if lock_target == false then
                 SaveDropInformations(destination_envelope, false, reaper.GetCursorPosition())
             end
@@ -1869,7 +1895,7 @@ function DragOutEnvelope()
             if env_name == "Volume" then
                 reaper.Undo_BeginBlock()
                 InsertTrackEnvelope(env0, false, reaper.GetCursorPosition())
-                reaper.Undo_EndBlock("Envelope Dropped", 0)
+                reaper.Undo_EndBlock("Envelope Dropped", -1)
                 if lock_target == false then
                     SaveDropInformations(env0, false, reaper.GetCursorPosition())
                 end
@@ -1877,7 +1903,7 @@ function DragOutEnvelope()
             else
                 reaper.Undo_BeginBlock()
                 InsertTrackEnvelope(env0, true, reaper.GetCursorPosition())
-                reaper.Undo_EndBlock("Envelope Dropped", 0)
+                reaper.Undo_EndBlock("Envelope Dropped", -1)
                 if lock_target == false then
                     SaveDropInformations(env0, false, reaper.GetCursorPosition())
                 end
