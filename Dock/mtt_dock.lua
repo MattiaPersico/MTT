@@ -350,87 +350,34 @@ local function save_cfg(k)
 end
 
 ------------------------------------------------------------------------------
--- Look: mtt_FmodSync's palette, square corners and gear; docked, the colours
+-- Look: the shared MTT style and mtt_FmodSync's gear; docked, the colours
 -- come from the REAPER theme's background as in FMOD Sync Mini.
 
-local COL_ACCENT = 0xE89B3CFF
-local COL_REC = 0xFF6464FF
-local COL_BUTTON = 0x303435FF
-local palette = {
-  { ImGui.Col_WindowBg, 0x191A1BFF }, { ImGui.Col_TitleBg, 0x202223FF },
-  { ImGui.Col_TitleBgActive, 0x292B2CFF }, { ImGui.Col_Text, 0xECEEEBFF },
-  { ImGui.Col_TextDisabled, 0xA6AAA8FF }, { ImGui.Col_Separator, 0x464A49FF },
-  { ImGui.Col_FrameBg, 0x2D3031FF }, { ImGui.Col_FrameBgHovered, 0x373B3CFF },
-  { ImGui.Col_FrameBgActive, 0x3C4142FF }, { ImGui.Col_Button, COL_BUTTON },
-  { ImGui.Col_ButtonHovered, 0x414948FF }, { ImGui.Col_ButtonActive, 0x4D5956FF },
-  { ImGui.Col_CheckMark, COL_ACCENT }, { ImGui.Col_Header, 0x3A3328FF },
-  { ImGui.Col_HeaderHovered, 0x4D4129FF }, { ImGui.Col_HeaderActive, 0x9A6322FF },
-  { ImGui.Col_SliderGrab, COL_ACCENT }, { ImGui.Col_SliderGrabActive, 0xF0B462FF },
-  { ImGui.Col_TextSelectedBg, 0xE89B3C66 },
-  { ImGui.Col_ScrollbarGrab, 0x58534AFF }, { ImGui.Col_ScrollbarGrabHovered, 0x756A4FFF },
-  { ImGui.Col_ScrollbarGrabActive, COL_ACCENT },
-  { ImGui.Col_ResizeGrip, 0xE89B3C33 }, { ImGui.Col_ResizeGripHovered, 0xE89B3C99 },
-  { ImGui.Col_ResizeGripActive, COL_ACCENT },
-}
-local style_vars = {
-  { ImGui.StyleVar_WindowRounding, 0 }, { ImGui.StyleVar_ChildRounding, 0 },
-  { ImGui.StyleVar_PopupRounding, 0 }, { ImGui.StyleVar_ScrollbarRounding, 0 },
-  { ImGui.StyleVar_GrabRounding, 0 }, { ImGui.StyleVar_FrameRounding, 0 },
-  { ImGui.StyleVar_WindowPadding, 6, 5 },
-  { ImGui.StyleVar_ItemSpacing, 8, 5 },
-  { ImGui.StyleVar_FramePadding, 9, 3 },
-}
-
-local FONT_SIZE = 13
-local ok_font, font = pcall(function()
-  local f = ImGui.CreateFont('sans-serif')
-  ImGui.Attach(ctx, f)
-  return f
-end)
-if not ok_font then font = nil end
-
-local function theme_palette()
-  local native = reaper.GetThemeColor('col_main_bg', 0)
-  if not native or native == -1 then return {} end
-  local r, g, b = reaper.ColorFromNative(native)
-  local light = (0.299 * r + 0.587 * g + 0.114 * b) > 128
-  local function shade(d, a)
-    if light then d = -d end
-    local function c(v) return math.max(0, math.min(255, v + d)) end
-    return (c(r) << 24) | (c(g) << 16) | (c(b) << 8) | (a or 0xFF)
-  end
-  local out = {
-    { ImGui.Col_WindowBg, shade(0) }, { ImGui.Col_ChildBg, 0 }, { ImGui.Col_PopupBg, shade(10) },
-    { ImGui.Col_FrameBg, shade(20) }, { ImGui.Col_FrameBgHovered, shade(30) }, { ImGui.Col_FrameBgActive, shade(36) },
-    { ImGui.Col_Button, shade(26) }, { ImGui.Col_ButtonHovered, shade(38) }, { ImGui.Col_ButtonActive, shade(48) },
-    { ImGui.Col_TableHeaderBg, shade(16) }, { ImGui.Col_TableBorderStrong, shade(34) },
-    { ImGui.Col_TableBorderLight, shade(24) },
-    { ImGui.Col_Separator, shade(34) }, { ImGui.Col_Border, shade(30) },
-  }
-  if light then
-    out[#out + 1] = { ImGui.Col_Text, 0x1E1F20FF }
-    out[#out + 1] = { ImGui.Col_TextDisabled, 0x5E6260FF }
-  end
-  return out
-end
-
-local pushed_theme = 0
-local function push_style()
-  if font then ImGui.PushFont(ctx, font, FONT_SIZE) end
-  for _, pair in ipairs(palette) do ImGui.PushStyleColor(ctx, pair[1], pair[2]) end
-  local theme = theme_palette()
-  for _, pair in ipairs(theme) do ImGui.PushStyleColor(ctx, pair[1], pair[2]) end
-  pushed_theme = #theme
-  for _, v in ipairs(style_vars) do
-    if v[3] then ImGui.PushStyleVar(ctx, v[1], v[2], v[3]) else ImGui.PushStyleVar(ctx, v[1], v[2]) end
+-- Lib/mtt_ui.lua, the shared MTT style, always docked (theme colours, font 13),
+-- with this strip's tighter window padding. Beside this script (ReaPack) or in
+-- Lib/ above it (repository).
+local UI
+do
+  local dir = SCRIPT_DIR
+  for _ = 0, 3 do
+    for _, p in ipairs({ dir .. 'mtt_ui.lua', dir .. 'Lib/mtt_ui.lua' }) do
+      if not UI and reaper.file_exists(p) then UI = dofile(p) end
+    end
+    dir = dir .. '../'
   end
 end
-
-local function pop_style()
-  ImGui.PopStyleVar(ctx, #style_vars)
-  ImGui.PopStyleColor(ctx, #palette + pushed_theme)
-  if font then ImGui.PopFont(ctx) end
+if not UI then
+  reaper.MB('mtt_ui.lua is missing: reinstall mtt_dock.', 'mtt_dock', 0)
+  return
 end
+local ui = UI.new(ImGui, ctx, { vars = { [ImGui.StyleVar_WindowPadding] = { 6, 5 } } })
+
+local COL_ACCENT = ui.COL.ACCENT
+local COL_REC = ui.COL.ERR
+local COL_BUTTON = ui.COL.BUTTON
+
+local function push_style() ui.push({ docked = true }) end
+local function pop_style() ui.pop() end
 
 -- Six-tooth gear in a 1 px outline (mtt_FmodSync's icon).
 local function paint_gear(dl, x, y, h, col)
