@@ -1,6 +1,6 @@
 # mtt transport play loop — where we left off
 
-updated: 2026-11-20
-- Done: Fixed the time-selection query and guarded the existing preparation action without adding a fallback. Removed the inactive local scan and preserved latch reset, loop-point copy, Repeat and Play order. Saved-file Lua verification found no signature errors (5 arguments not checked); 3 transport mock cases passed. Action IDs were checked against their documentation cards.
+updated: 2026-11-27
+- Done: Integrated selected-item playback into the action and removed the external named-command dependency. Gaps up to and including one second play through without a seek; longer gaps are skipped. The existing time-selection path is unchanged. Seven Lua mock cases and Lua syntax checking passed.
 - Not done:
-- Waiting on: REAPER confirmation of the preparation action registration and playback with an empty time selection or an already-playing transport.
+- Waiting on: In-REAPER confirmation that adjacent transients play once, a one-second gap plays through, a longer gap is skipped, and the loop returns to the first item. Playback when the transport is already running still needs confirmation.
