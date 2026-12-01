@@ -1,14 +1,13 @@
 # mtt_envelope_stealer — where we left off
 
 updated: 2026-12-01
-- Done: 0.25, layout A (the user's choice on 2026-12-01, after 0.24's three side-by-side columns were judged "terribile": the middle column ran off the bottom, the others half empty, nothing aligned).
-  - One row of three equal groups in a table (Source: Set Reference Item, its name or "No reference item", Definition, Gain, Compress, Attack, Release; Shape: Scale, Limits, Post Analysis Offset, Update analysis only on slider release; Target: Impose, Last Drop Target and its time, Lock, Automatically update), each under a separator title, sliders of a group as wide as each other with the labels in a fixed column; the curve under the row at full width.
-  - The window's height is measured from its content at the end of every frame and used the next one (min = max = that height), so nothing can be cut; width from 1000 to 1900, the curve takes it.
-  - The time line under Last Drop Target is one line, or one empty line without a target (was "\n\n" padding).
-  - Syntax and argcheck: same findings as before. Not seen on screen: ReaImGui does not run here.
-  - Earlier the same day: 0.24 three columns (replaced), 0.23 shared look, 0.22 undo fixes.
+- Done: 0.26 (the user's notes on 0.25, 2026-12-01).
+  - Plot: the low end of the scale never showed (user: the curve went under the frame at the bottom and the bottom limit appeared only above about -125 dB). The curve was drawn from the cursor position with hand offsets (-4.5, -2.5) inside an auto-resizing child, so its last pixels fell under the frame. Now the plot is a fixed-size child and the curve and limit lines are drawn in its own draw list from its own rectangle, 2 px inside the frame at top and bottom: a value clamped at either end runs along that edge.
+  - Layout (user: parameters all piled above the curve were confusing; curve about 2/3 of the width, other parameters at the right or under it): a two-column table, curve 2 : parameters 1. Left: Set Reference Item and the reference's name, the curve, Last Drop Target and its time. Right: Analysis (Definition, Gain, Compress, Attack, Release), Shape (Scale, Limits, Post Analysis Offset), Options (Update analysis only on slider release, Impose, Lock, Automatically update). The curve's height follows the right column; the window's height follows its content.
+  - Syntax and argcheck: same findings as before. Not seen on screen.
+  - Earlier the same day: 0.25 and 0.24 layouts (replaced), 0.23 shared look, 0.22 undo fixes.
 - Not done: nothing else asked.
 - Waiting on:
-  - A REAPER look at 0.25: three groups of equal height in a row, curve below at full width, nothing cut; set a reference: the window grows by the name line only if needed; widen the window: the curve grows; dragging the curve onto an item still works.
+  - A REAPER look at 0.26: curve on the left over about two thirds, parameters at the right in three groups, both columns ending at the same height, nothing cut; set the bottom limit near -150 dB: its line and the clamped curve run along the bottom edge.
   - A REAPER test of the 0.22 undo changes: drag a slider with auto update on and a take as the last drop target, let go, Ctrl+Z once: the envelope must return to its state before the drag, with one undo entry for the whole drag. Same with a track envelope target. Drop on an item with no Volume envelope, Ctrl+Z once: the envelope must disappear.
   - The 0.20 and 0.21 checks (drop creates and applies Volume on the target take only, single- and multiple-take items), still without a REAPER run.

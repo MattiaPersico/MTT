@@ -12,7 +12,7 @@
 
  APPUNTI ]]
 local major_version = 0
-local minor_version = 25
+local minor_version = 26
 
 local name = "Envelope Stealer " .. tostring(major_version) .. "." .. tostring(minor_version)
 
@@ -38,7 +38,11 @@ local MAIN_WINDOW_MAX_WIDTH = 1900
 -- (mainWindow), used the frame after. A first guess until then.
 local CONTENT_HEIGHT = 420
 
+-- Plot height: follows the parameters column (mainWindow), never under the minimum.
+local PLOT_MIN_HEIGHT = 160
 local PLOT_WINDOW_HEIGHT = 230
+local RIGHT_H, LEFT_OTHER_H = 300, 70 -- measured every frame; first guesses
+local PLOT_INSET = 2 -- px between the frame and the highest / lowest value drawn
 
 -- The shared MTT look (Lib/mtt_ui.lua, as FMOD Sync) with ImGui's default
 -- spacing, which the plot's drawing offsets assume; text at 13.
@@ -849,19 +853,23 @@ function plotWindow()
             "PlotWindow",
             rect_width,
             PLOT_WINDOW_HEIGHT,
-            reaper.ImGui_ChildFlags_FrameStyle() | reaper.ImGui_ChildFlags_AutoResizeX() |
-                reaper.ImGui_ChildFlags_AutoResizeY() |
-                reaper.ImGui_ChildFlags_AlwaysAutoResize(),
+            reaper.ImGui_ChildFlags_FrameStyle(), -- exactly rect_width x PLOT_WINDOW_HEIGHT
             reaper.ImGui_WindowFlags_NoScrollbar()
         )
      then
         local guide_text_x, guide_text_y = reaper.ImGui_GetCursorScreenPos(ctx)
 
         DragOutEnvelope()
-        -- original simple color logic: orange when not dragging, random when dragging
-        --local window_height = reaper.ImGui_GetWindowHeight(ctx)
-        local offset_x = -4.5
-        local offset_y = -2.5
+        -- The curve is drawn in the plot's own rectangle (its draw list, its
+        -- clip), PLOT_INSET px inside the frame at the top and at the bottom:
+        -- a value clamped at either end shows as a line along that edge. (It was
+        -- drawn from the cursor with hand offsets: the bottom fell under the
+        -- frame, so the low end of the scale never showed.)
+        local plot_dl = reaper.ImGui_GetWindowDrawList(ctx)
+        local x, y = reaper.ImGui_GetWindowPos(ctx)
+        local plot_width, plot_full_h = reaper.ImGui_GetWindowSize(ctx)
+        local plot_h = plot_full_h - 2 * PLOT_INSET
+        y = y + PLOT_INSET
 
         if REF_AUDIO_DATA ~= nil then
             local color = envelope_line_color
@@ -871,35 +879,16 @@ function plotWindow()
                 TransparentWindowForDraggingOutTheEnvelope()
             end
 
-            local x, y = reaper.ImGui_GetCursorScreenPos(ctx)
-            local plot_width = reaper.ImGui_GetWindowWidth(ctx)
-            local xs, ys = GetPlotCurve(PLOT_CURVE, plot_width, PLOT_WINDOW_HEIGHT)
+            local xs, ys = GetPlotCurve(PLOT_CURVE, plot_width, plot_h)
 
-            DrawPlotCurve(drawlist, xs, ys, x + offset_x, y + offset_y, color)
+            DrawPlotCurve(plot_dl, xs, ys, x, y, color)
 
-            local top_limit_y = map_db_to_pixels(envelope_top_limit_to_plot, PLOT_WINDOW_HEIGHT, VOL_ENV_RANGE)
-            local bottom_limit_y = map_db_to_pixels(envelope_bottom_limit_to_plot, PLOT_WINDOW_HEIGHT, VOL_ENV_RANGE)
+            local top_limit_y = map_db_to_pixels(envelope_top_limit_to_plot, plot_h, VOL_ENV_RANGE)
+            local bottom_limit_y = map_db_to_pixels(envelope_bottom_limit_to_plot, plot_h, VOL_ENV_RANGE)
             local limit_color = reaper.ImGui_ColorConvertDouble4ToU32(0.4, 0.4, 0.4, 1)
 
-            reaper.ImGui_DrawList_AddLine(
-                drawlist,
-                x + offset_x,
-                y + top_limit_y + offset_y - 1,
-                x + plot_width + offset_x,
-                y + top_limit_y + offset_y - 1,
-                limit_color,
-                1
-            )
-
-            reaper.ImGui_DrawList_AddLine(
-                drawlist,
-                x + offset_x,
-                y + bottom_limit_y + offset_y + 1,
-                x + plot_width + offset_x,
-                y + bottom_limit_y + offset_y + 1,
-                limit_color,
-                1
-            )
+            reaper.ImGui_DrawList_AddLine(plot_dl, x, y + top_limit_y, x + plot_width, y + top_limit_y, limit_color, 1)
+            reaper.ImGui_DrawList_AddLine(plot_dl, x, y + bottom_limit_y, x + plot_width, y + bottom_limit_y, limit_color, 1)
         end
 
         reaper.ImGui_DrawList_AddRect(
@@ -1124,20 +1113,21 @@ function mainWindow()
         end
     end
 
-    -- Layout A (the user's choice, 2026-12-01): the controls in one row of three
-    -- groups in the order of the work (Source, Shape, Target), the curve under
-    -- them at full width. The window's height follows its content.
+    -- Layout (the user's direction, 2026-12-01): the curve takes about two thirds
+    -- of the width, with the reference above it and the last drop target under
+    -- it; the parameters stand in a column on the right: Analysis, Shape, Options.
+    -- The plot is as tall as the right column leaves room for.
     local label_w = reaper.ImGui_CalcTextSize(ctx, "Post Analysis Offset (dB)") + 8
-    local table_flags = reaper.ImGui_TableFlags_SizingStretchSame() | reaper.ImGui_TableFlags_BordersInnerV()
+    local table_flags = reaper.ImGui_TableFlags_SizingStretchProp() | reaper.ImGui_TableFlags_BordersInnerV()
 
-    if reaper.ImGui_BeginTable(ctx, "##groups", 3, table_flags) then
+    if reaper.ImGui_BeginTable(ctx, "##layout", 2, table_flags) then
+        reaper.ImGui_TableSetupColumn(ctx, "curve", reaper.ImGui_TableColumnFlags_WidthStretch(), 2)
+        reaper.ImGui_TableSetupColumn(ctx, "parameters", reaper.ImGui_TableColumnFlags_WidthStretch(), 1)
         reaper.ImGui_TableNextRow(ctx)
 
-        -- SOURCE: the reference item and its analysis
+        -- LEFT: reference, curve, last drop target
         reaper.ImGui_TableNextColumn(ctx)
-        reaper.ImGui_PushItemWidth(ctx, -label_w)
-        reaper.ImGui_SeparatorText(ctx, "Source")
-
+        local left_top = reaper.ImGui_GetCursorPosY(ctx)
         reaper.ImGui_BeginDisabled(ctx, reaper.CountSelectedMediaItems(0) == 0)
         if reaper.ImGui_Button(ctx, "Set Reference Item") then
             ClearReference()
@@ -1181,6 +1171,49 @@ function mainWindow()
             reaper.ImGui_TextDisabled(ctx, "No reference item")
         end
 
+        plotWindow()
+        reaper.ImGui_BeginDisabled(ctx, was_last_drop_on_item == nil or REF_ITEM == -1)
+        TextLink(
+            ctx,
+            "Last Drop Target: " .. target_name,
+            reaper.ImGui_ColorConvertDouble4ToU32(0.85, 0.85, 0.85, 1),
+            reaper.ImGui_ColorConvertDouble4ToU32(1, 1, 1, 1)
+        )
+        if was_last_drop_on_item ~= nil then
+            if reaper.ImGui_IsItemClicked(ctx) then
+                if was_last_drop_on_item == true then
+                    reaper.SetEditCurPos(
+                        reaper.GetMediaItemInfo_Value(reaper.GetMediaItemTake_Item(last_take), "D_POSITION"),
+                        true,
+                        false
+                    )
+                    reaper.Main_OnCommand(40289, 0) -- Item: Unselect (clear selection of) all items
+                    reaper.SetMediaItemSelected(reaper.GetMediaItemTake_Item(last_take), true)
+                else
+                    reaper.SetEditCurPos(last_cursor_position, true, false)
+                    EnvelopeVis(last_envelope, true)
+                    reaper.UpdateTimeline()
+                end
+            end
+        end
+        -- its time, or an empty line: the column keeps its height either way
+        reaper.ImGui_PushFont(ctx, nil, SMALL_FONT_SIZE)
+        reaper.ImGui_TextColored(
+            ctx,
+            reaper.ImGui_ColorConvertDouble4ToU32(0.8, 0.8, 0.8, 1),
+            was_last_drop_on_item ~= nil and string.sub(reaper.format_timestr_pos(target_time, "", -1), -11) or " "
+        )
+        reaper.ImGui_PopFont(ctx)
+        reaper.ImGui_EndDisabled(ctx)
+
+        LEFT_OTHER_H = reaper.ImGui_GetCursorPosY(ctx) - left_top - PLOT_WINDOW_HEIGHT
+
+        -- RIGHT: the parameters
+        reaper.ImGui_TableNextColumn(ctx)
+        local right_top = reaper.ImGui_GetCursorPosY(ctx)
+        reaper.ImGui_PushItemWidth(ctx, -label_w)
+
+        reaper.ImGui_SeparatorText(ctx, "Analysis")
         reaper.ImGui_BeginDisabled(ctx, not REF_ANALYSIS_DONE)
 
         local retval, v = reaper.ImGui_SliderDouble(ctx, "Definition", definition, 0.001, 1)
@@ -1216,13 +1249,8 @@ function mainWindow()
         updateAfterSliderValueChange(retval, true)
 
         reaper.ImGui_EndDisabled(ctx)
-        reaper.ImGui_PopItemWidth(ctx)
 
-        -- SHAPE: what is done to the analysed curve
-        reaper.ImGui_TableNextColumn(ctx)
-        reaper.ImGui_PushItemWidth(ctx, -label_w)
         reaper.ImGui_SeparatorText(ctx, "Shape")
-
         reaper.ImGui_BeginDisabled(ctx, not REF_ANALYSIS_DONE)
 
         local retval, v = reaper.ImGui_SliderDouble(ctx, "Scale", scaling_factor, -10, 10)
@@ -1248,6 +1276,7 @@ function mainWindow()
         reaper.ImGui_EndDisabled(ctx)
         reaper.ImGui_PopItemWidth(ctx)
 
+        reaper.ImGui_SeparatorText(ctx, "Options")
         reaper.ImGui_BeginDisabled(ctx, REF_ITEM == -1)
         local retval, v =
             reaper.ImGui_Checkbox(ctx, "##Update analysis only on slider release", update_only_on_slider_release)
@@ -1257,10 +1286,6 @@ function mainWindow()
         reaper.ImGui_SameLine(ctx)
         reaper.ImGui_TextWrapped(ctx, "Update analysis only on slider release")
         reaper.ImGui_EndDisabled(ctx)
-
-        -- TARGET: where the curve was dropped last
-        reaper.ImGui_TableNextColumn(ctx)
-        reaper.ImGui_SeparatorText(ctx, "Target")
 
         reaper.ImGui_BeginDisabled(ctx, REF_ITEM == -1)
         local retval, v = reaper.ImGui_Checkbox(ctx, "##Impose envelope on target item volume", impose_envelope_on_items)
@@ -1274,40 +1299,6 @@ function mainWindow()
         end
         reaper.ImGui_SameLine(ctx)
         reaper.ImGui_TextWrapped(ctx, "Impose envelope on target item volume")
-        reaper.ImGui_EndDisabled(ctx)
-
-        reaper.ImGui_BeginDisabled(ctx, was_last_drop_on_item == nil or REF_ITEM == -1)
-        TextLink(
-            ctx,
-            "Last Drop Target: " .. target_name,
-            reaper.ImGui_ColorConvertDouble4ToU32(0.85, 0.85, 0.85, 1),
-            reaper.ImGui_ColorConvertDouble4ToU32(1, 1, 1, 1)
-        )
-        if was_last_drop_on_item ~= nil then
-            if reaper.ImGui_IsItemClicked(ctx) then
-                if was_last_drop_on_item == true then
-                    reaper.SetEditCurPos(
-                        reaper.GetMediaItemInfo_Value(reaper.GetMediaItemTake_Item(last_take), "D_POSITION"),
-                        true,
-                        false
-                    )
-                    reaper.Main_OnCommand(40289, 0) -- Item: Unselect (clear selection of) all items
-                    reaper.SetMediaItemSelected(reaper.GetMediaItemTake_Item(last_take), true)
-                else
-                    reaper.SetEditCurPos(last_cursor_position, true, false)
-                    EnvelopeVis(last_envelope, true)
-                    reaper.UpdateTimeline()
-                end
-            end
-        end
-        -- its time, or an empty line: the column keeps its height either way
-        reaper.ImGui_PushFont(ctx, nil, SMALL_FONT_SIZE)
-        reaper.ImGui_TextColored(
-            ctx,
-            reaper.ImGui_ColorConvertDouble4ToU32(0.8, 0.8, 0.8, 1),
-            was_last_drop_on_item ~= nil and string.sub(reaper.format_timestr_pos(target_time, "", -1), -11) or " "
-        )
-        reaper.ImGui_PopFont(ctx)
         reaper.ImGui_EndDisabled(ctx)
 
         reaper.ImGui_BeginDisabled(ctx, was_last_drop_on_item == nil)
@@ -1327,12 +1318,13 @@ function mainWindow()
         reaper.ImGui_TextWrapped(ctx, "Automatically update Last Drop Target on paramters change")
         reaper.ImGui_EndDisabled(ctx)
 
+        RIGHT_H = reaper.ImGui_GetCursorPosY(ctx) - right_top
+
         reaper.ImGui_EndTable(ctx)
     end
 
-    -- THE CURVE, full width
-    reaper.ImGui_Spacing(ctx)
-    plotWindow()
+    -- Next frame: the plot fills the height the right column takes.
+    PLOT_WINDOW_HEIGHT = math.max(PLOT_MIN_HEIGHT, math.floor(RIGHT_H - LEFT_OTHER_H))
 
     -- The window's height for the next frame: down to the last item, plus the
     -- bottom padding (cursor Y is in window coordinates, title bar included).
