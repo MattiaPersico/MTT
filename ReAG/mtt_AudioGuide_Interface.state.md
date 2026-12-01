@@ -1,14 +1,12 @@
 # mtt_Audioguide_Interface — where we left off
 
 updated: 2026-12-01
-- Done: 0.23, fixes from the repo audit.
-  - "Target Sound File Parameters" header: `CollapsingHeader` was called with `p_visible = false`, which per the ReaImGui card means "do not display the header". The argument is gone.
-  - Preferences path pickers (environment, AudioGuide, Python): cancelling the dialog no longer goes on as if a path was chosen (`retval` is 1 / 0 / -1 and 0 is true in Lua; now `retval == 1`). Without js_ReaScriptAPI a message says so instead of the script stopping.
-  - `magf.matchMaxPeak` returns without changing the level when SWS is missing, instead of stopping the script.
-  - `magf.updatePythonPath` no longer reassigns its `for` variable (refused by Lua 5.5; REAPER runs 5.4).
-  - Syntax (`luac -p`) and argcheck: no new findings.
+- Done: 0.24, the shared MTT look (Lib/mtt_ui.lua, as FMOD Sync; approved by the user on the Randomiser, 2026-12-01). Comic Sans (an absolute macOS path) is replaced by sans-serif 15 for the body and 18 for the section headers, the grey palette and rounded corners by the shared ones; the reaper.ImGui_* calls stay on the 0.9 shim, now loaded from ReaImGui's builtin path, with a ReaImGui check at start. The style is now popped also when the main window is not visible (before, the pops sat inside `if mw_visible` and a hidden window left 24 colours, 6 variables and the font pushed). index.xml ships Lib/mtt_ui.lua with the package. Syntax and argcheck: no new findings.
+  - 0.23 (same day): Target Sound File Parameters header shown, cancelled path dialogs, JS and SWS guards, Lua 5.5 loop variable.
 - Not done (reported in the audit, not asked):
   - `magf.normalizeMediaItem` (no caller) unselects items while iterating the selection by index, so it skips every other one.
   - `updatePythonPath` writes the user's Python path into `mtt_audioguide_paths.lua`, a file ReaPack ships: an update can overwrite it.
   - The full manual review of ReAG is still to do.
-- Waiting on: the user's check in REAPER that the "Target Sound File Parameters" section now shows and opens, and that cancelling "Set Environment Path" shows no error.
+- Waiting on:
+  - A REAPER look at 0.24: main window, minimized window and Preferences in the FMOD Sync colours and font, square corners, nothing cut in the fixed-size windows.
+  - The user's check in REAPER (0.23) that the "Target Sound File Parameters" section now shows and opens, and that cancelling "Set Environment Path" shows no error.
