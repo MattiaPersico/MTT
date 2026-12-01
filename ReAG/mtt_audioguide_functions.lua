@@ -440,7 +440,8 @@ function magf.updatePythonPath(paths_file, new_python_path) -- aggiorna il path 
   local foundPythonLine = false
 
   -- Legge il file e memorizza le linee
-  for line in io.lines(paths_file) do
+  for file_line in io.lines(paths_file) do
+      local line = file_line
       if line:match("^python%s*=") then
           -- Sostituisce il percorso di Python con il nuovo percorso
           line = "python = '" .. new_python_path .. "'"
@@ -1277,6 +1278,9 @@ function magf.normalizeMediaItem(rpp_item)
 end
 
 function magf.matchMaxPeak(mediaItem, reference_item)
+
+  -- SWS: without it the result keeps its level instead of stopping the script
+  if not reaper.APIExists('NF_GetMediaItemMaxPeak') then return end
 
   local reference_item_peak = reaper.NF_GetMediaItemMaxPeak(reference_item)
 

@@ -9,7 +9,7 @@
 
 -- Script Name and Version
 local major_version = 0
-local minor_version = 22
+local minor_version = 23
 
 local name = 'AudioGuide Interface ' .. tostring(major_version) .. '.' .. tostring(minor_version)
 -- Reaper ImGui Stuff
@@ -549,12 +549,20 @@ function loop()
 end
 
 
+-- The path pickers need js_ReaScriptAPI: without it they say so instead of
+-- stopping the script with "attempt to call a nil value".
+local function has_js_dialogs()
+  if reaper.APIExists('JS_Dialog_BrowseForFolder') then return true end
+  reaper.ShowMessageBox('Choosing a path needs the js_ReaScriptAPI extension (ReaPack: ReaTeam Extensions).', 'Missing dependency', 0)
+  return false
+end
+
 function preferencesWindow()
 
 
-  if reaper.ImGui_Button(ctx, 'Set Environment Path') then
+  if reaper.ImGui_Button(ctx, 'Set Environment Path') and has_js_dialogs() then
     local retval, folder = reaper.JS_Dialog_BrowseForFolder('', "/Applications")
-    if retval then
+    if retval == 1 then -- 0 = cancelled, -1 = error: both are true in Lua
       if magf.setEnvironmentPath(folder, mtt_audioguide_paths) then
 
         if magf.setAudioGuidePath(folder .. '/' .. magf.findFolderName(folder, 'audioguide'), mtt_audioguide_paths) == true then
@@ -605,10 +613,10 @@ function preferencesWindow()
 
   reaper.ImGui_NewLine(ctx)
   
-  if reaper.ImGui_Button(ctx, 'Override AudioGuide Path') then
+  if reaper.ImGui_Button(ctx, 'Override AudioGuide Path') and has_js_dialogs() then
     local retval, folder = reaper.JS_Dialog_BrowseForFolder('', os.getenv("HOME") .. "/Documents")
     
-    if retval then
+    if retval == 1 then -- 0 = cancelled, -1 = error: both are true in Lua
       if magf.setAudioGuidePath(folder, mtt_audioguide_paths) == true then
         reaper.ShowMessageBox('AudioGuide has been successfully localized.','Success',  0)
         is_AudioGuide_folder_set = true
@@ -626,9 +634,9 @@ function preferencesWindow()
     end
   end
 
-  if reaper.ImGui_Button(ctx, 'Override Python Path') then
+  if reaper.ImGui_Button(ctx, 'Override Python Path') and has_js_dialogs() then
     local retval, file = reaper.JS_Dialog_BrowseForOpenFiles('Select Python File', '/usr/local/bin', 'python3', '', false)
-    if retval then
+    if retval == 1 then -- 0 = cancelled, -1 = error: both are true in Lua
       if magf.setPython3Path(file, mtt_audioguide_paths) then
          reaper.ShowMessageBox( mgf.removePath(file),'Success', 0)
          is_python3_set = true
@@ -1364,7 +1372,8 @@ function mainWindow()
       reaper.ImGui_SameLine(ctx);
       reaper.ImGui_SetCursorPosX(ctx, 0);
       
-      if reaper.ImGui_CollapsingHeader(ctx, 'Target Sound File Parameters', false) then
+      -- no third argument: p_visible = false means "do not display the header"
+      if reaper.ImGui_CollapsingHeader(ctx, 'Target Sound File Parameters') then
 
         if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled() |  reaper.ImGui_HoveredFlags_DelayNormal() | reaper.ImGui_HoveredFlags_NoSharedDelay())then
           reaper.ImGui_SetTooltip(ctx, magtooltips.TARGET_SF_PARAMS_HEADER)
