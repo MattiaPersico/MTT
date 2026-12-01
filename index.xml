@@ -207,7 +207,7 @@
   </category>
   <category name="FmodSync">
     <reapack name="mtt_FmodSync.lua" type="script" desc="FMOD Sync">
-      <version name="0.2" author="Mattia Persico" time="2026-11-27T11:59:59Z">
+      <version name="0.3" author="Mattia Persico" time="2026-12-01T14:48:57Z">
           <source main="main" file="mtt_FmodSync.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/FmodSync/mtt_FmodSync.lua</source>
           <source main="main" file="mtt_FmodSync_Mini.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/FmodSync/mtt_FmodSync_Mini.lua</source>
           <source file="mtt_fmodsync_assets.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/FmodSync/mtt_fmodsync_assets.lua</source>

@@ -17,9 +17,10 @@
 -- the window switches between the two views.
 -- 0.1: first release.
 -- 0.2: no "Use track settings" button, no "Same line".
+-- 0.3: "Seamless loop" render setting; sample rate only in Settings.
 
 local major_version = 0
-local minor_version = 2
+local minor_version = 3
 local VERSION = major_version .. '.' .. minor_version
 
 if not reaper.APIExists('ImGui_GetBuiltinPath') then
@@ -46,9 +47,9 @@ link.init(socket_core)
 -- the REAPER theme. Floating it is the full window. MINI follows the dock: the
 -- dock is known only inside the window (after Begin), so the style of a frame
 -- comes from the dock of the frame before.
--- The two actions open the same window: this script floating (full),
--- mtt_FmodSync_Mini.lua (which sets MTT_FMODSYNC_MINI) docked. When the window
--- is already open, the other action only docks or undocks it.
+-- The two actions open the same window: this script as it was last (docked or
+-- floating), mtt_FmodSync_Mini.lua (which sets MTT_FMODSYNC_MINI) docked. When
+-- the window is already open, the other action only docks or undocks it.
 local EXT = 'mtt_FmodSync'
 -- The view's state, in one table (the main chunk is near Lua's 200 locals).
 local V = { open_docked = MTT_FMODSYNC_MINI == true }
@@ -643,7 +644,7 @@ end
 
 local function rescan_assets()
   local gap = (S.cfg and S.cfg.block_gap) or 0
-  S.assets = assets_mod.scan(S.proj or 0, gap, index_start())
+  S.assets = assets_mod.scan(S.proj or 0, gap)
   S.state_count = reaper.GetProjectStateChangeCount(S.proj or 0)
 end
 
@@ -695,6 +696,12 @@ local function load_project(proj, rpp)
             -- (A take's false = off, over its track's.)
             local off = v.render.normalize == false
             if type(v.render.normalize) ~= 'number' and not off then v.render.normalize = nil end
+            -- Sample rate is a project setting only (Settings, 0.3): a track's
+            -- or take's own rate, no longer shown in the panel, is dropped.
+            v.render.srate = nil
+            if type(v.render.loop) ~= 'number' and v.render.loop ~= false then v.render.loop = nil end
+            -- 2nd pass follows Loop (0.3): its own value is dropped.
+            v.render.second_pass = nil
             if next(v.render) == nil then v.render = nil end
           end
           v.override = nil -- the first version's overrides: replaced by render
@@ -711,7 +718,7 @@ local function load_project(proj, rpp)
       local d = obj()
       for _, k in ipairs(render.KEYS) do
         local v = S.cfg.render_defaults[k]
-        if v ~= nil and v ~= false or (k == 'second_pass' and v == true) then d[k] = v end
+        if v ~= nil and v ~= false then d[k] = v end
       end
       S.cfg.render_defaults = next(d) and d or nil
     else
@@ -1336,6 +1343,7 @@ local function render_rows(list)
       take_cfg(res.job.key).rendered = os.time()
       done[#done + 1] = { row = res.job.row, path = res.path }
       if res.cue_err then lines[#lines + 1] = 'take markers not written: ' .. res.cue_err end
+      if res.loop_err then lines[#lines + 1] = 'seamless loop not applied: ' .. res.loop_err end
     else
       lines[#lines + 1] = res.err
     end
@@ -2032,6 +2040,12 @@ local function tail_suggestion(rows)
 end
 
 local PANEL_LABEL_W = 120
+-- Seamless loop: default crossfade (ms) and help, panel and Settings. In V:
+-- the main chunk is at Lua's 200 locals.
+V.LOOP_XFADE_MS = 30
+V.LOOP_HELP = 'For files that loop. Renders with 2nd pass (the end\'s FX tails\n'
+  .. 'wrap into the start), then smooths the jump left between the last and the\n'
+  .. 'first sample (' .. V.LOOP_XFADE_MS .. ' ms each side, same length). Off: one pass, no fix.'
 local SRATES = { 44100, 48000, 88200, 96000 }
 local CHANNELS = { 1, 2, 4, 6, 8 }
 
@@ -2353,21 +2367,7 @@ local function draw_selection_panel(sel, side, mini)
 
   if cols then ImGui.TableNextColumn(ctx) end
 
-  -- Sample rate
-  local sr, srmixed = common(sel, 'srate')
-  label_hl = own_hl(sel, 'srate')
-  field('Sample rate', 'Rate', 'Project: the sample rate of the REAPER project (' .. project_srate() .. ' Hz).', mini and 82 or 160)
-  ImGui.SetNextItemWidth(ctx, mini and 82 or 160)
-  local function sr_label(v) return v == nil and ('Project (' .. project_srate() .. ' Hz)') or (v .. ' Hz') end
-  -- Mini: the closed combo shows it short (Project, 48k); the list in full.
-  local function sr_short(v) return v == nil and 'Project' or ((v % 1000 == 0) and (v // 1000 .. 'k') or (v / 1000 .. 'k')) end
-  if ImGui.BeginCombo(ctx, '##srate', srmixed and 'mixed' or (mini and sr_short(sr) or sr_label(sr))) then
-    if ImGui.Selectable(ctx, sr_label(nil), not srmixed and sr == nil) then set_render(sel, 'srate', nil) end
-    for _, v in ipairs(SRATES) do
-      if ImGui.Selectable(ctx, v .. ' Hz', not srmixed and sr == v) then set_render(sel, 'srate', v) end
-    end
-    ImGui.EndCombo(ctx)
-  end
+  -- Sample rate: only in Settings > Render defaults (default: the project's).
 
   -- Tail: a checkbox and the seconds. Off (tail 0), the field shows what the
   -- reverbs of the stem suggest; ticking it takes that value, each asset its
@@ -2402,13 +2402,15 @@ local function draw_selection_panel(sel, side, mini)
   ImGui.EndDisabled(ctx)
   mixed_note(tmx)
 
-  -- 2nd pass
-  local sp, spmixed = common(sel, 'second_pass')
-  label_hl = own_hl(sel, 'second_pass')
-  field('2nd pass', mini and '2-pass' or '2nd pass', nil, ImGui.GetFrameHeight(ctx))
-  local c2, spv = ImGui.Checkbox(ctx, '##second_pass', sp == true)
-  if c2 then set_render(sel, 'second_pass', spv) end
-  mixed_note(spmixed)
+  -- Loop: one checkbox; on = 2nd pass render + the seamless post-process
+  -- (the user's choice, 0.3: no 2nd pass checkbox of its own).
+  local lp, lpmixed = common(sel, 'loop')
+  label_hl = own_hl(sel, 'loop')
+  field('Loop', 'Loop', V.LOOP_HELP, ImGui.GetFrameHeight(ctx))
+  local c2, lpv = ImGui.Checkbox(ctx, '##loop', lp ~= nil)
+  tip(V.LOOP_HELP)
+  if c2 then set_render(sel, 'loop', lpv and V.LOOP_XFADE_MS or nil) end
+  mixed_note(lpmixed)
 
 
   -- Normalize and limiter: a checkbox and the value next to it.
@@ -2971,7 +2973,7 @@ local function draw_settings()
     project = config.basename(S.rpp):gsub('%.[Rr][Pp][Pp]$', ''), title = project_info('PROJECT_TITLE'),
     author = project_info('PROJECT_AUTHOR'), track = 'Track', item = 'Item', index = index_text(1) })))
   setting_label('Numbering', 'The first number of $index.\n'
-    .. 'A folder item whose name ends with a number keeps that number: with 00 first, "_00" is its first take.')
+    .. 'Takes are numbered in time order; the names of folder items are not read.')
   local c_ix, zero = ImGui.Checkbox(ctx, 'Start at 00##index_start', S.cfg.index_start == 0)
   if c_ix then
     S.cfg.index_start = zero and 0 or nil
@@ -3039,9 +3041,9 @@ local function draw_settings()
     ImGui.EndDisabled(ctx)
   end
   onoff('tail', 'Tail', 'Seconds added after the end of each take.', 's', 1, 0, 60, 0)
-  setting_label('2nd pass', 'Renders every file twice (needed by some plug-ins).')
-  local c4, spv = ImGui.Checkbox(ctx, '##def_second_pass', pd.second_pass == true)
-  if c4 then set_default('second_pass', spv) end
+  setting_label('Loop', V.LOOP_HELP)
+  local c4, lpv = ImGui.Checkbox(ctx, '##def_loop', pd.loop ~= nil)
+  if c4 then set_default('loop', lpv and V.LOOP_XFADE_MS or nil) end
   onoff('normalize', 'Normalize', 'Normalizes every file to this integrated loudness (LUFS-I).', 'LUFS-I', -24, -60, 0, nil)
   onoff('limit', 'Limiter', 'Brickwall limiter at this ceiling, after the normalization.', 'dB', 0, -30, 0, nil)
 
@@ -3250,7 +3252,7 @@ local function frame()
 
   push_style()
   local fs_flags = 0
-  if V.dock_request == 'dock' and not MINI then
+  if (V.dock_request == 'dock' and not MINI) or V.dock_request == 'redock' then
     -- Into the docker it was in last (ReaImGui: negative ids are REAPER's dockers).
     ImGui.SetNextWindowDockID(ctx, tonumber(reaper.GetExtState(EXT, 'dock_id')) or -1, ImGui.Cond_Always)
   elseif V.dock_request == 'undock' and MINI then
@@ -3360,6 +3362,7 @@ reaper.atexit(function()
   reaper.DeleteExtState(EXT, 'alive', false)
   link.close()
 end)
--- Each action opens the window in its own view (it docks or undocks on the first frame).
-if V.open_docked ~= MINI then V.dock_request = V.open_docked and 'dock' or 'undock' end
+-- FMOD Sync Mini always opens docked; FMOD Sync opens as the window was last
+-- (docked again in its docker when it was docked: 'redock').
+if V.open_docked then V.dock_request = 'dock' elseif MINI then V.dock_request = 'redock' end
 reaper.defer(loop)

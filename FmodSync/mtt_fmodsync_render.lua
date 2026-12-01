@@ -2,8 +2,8 @@
 -- Renders takes: one file per block, the top-level folder track rendered as a
 -- stem (its children and its own FX, not the master), over the block's time
 -- range plus the tail. Every take has its own settings (M.resolve): channels
--- (the folder track's count unless set; 1 = mono), sample rate, tail, 2nd pass,
--- normalization.
+-- (the folder track's count unless set; 1 = mono), sample rate, tail, loop (2nd pass + seamless fix),
+-- normalization, seamless loop.
 -- Each take renders isolated: every track outside its folder is muted and no
 -- track is soloed while it renders, so assets that overlap in time (dialogue
 -- lines of two characters) do not bleed into each other's files.
@@ -21,6 +21,11 @@
 --   limiter; RENDER_NORMALIZE_TARGET / RENDER_BRICKWALL as amplitudes.
 --   RENDER_FILE / RENDER_PATTERN = output folder / take name (REAPER adds .wav)
 --   RENDER_FORMAT WAV24, RENDER_FORMAT2 ""
+--
+-- Loop (optional, per take): 2nd pass render (RENDER_SETTINGS &2048, the FX
+-- tails of the end wrap into the start) and a post-process on the rendered file
+-- (M.loop_smooth), same length. The tail wrap is the 2nd pass's job; this only
+-- removes the jump left between the last sample and the first.
 
 local M = {}
 
@@ -42,13 +47,16 @@ M.SEP = reaper.GetOS():find('Win') and '\\' or '/'
 
 -- Render settings of an asset with no override: channels nil = the channel
 -- count of the folder track, srate nil = the project's, normalize = target in
--- LUFS-I or nil (off), limit = brickwall ceiling in dB or nil (off).
+-- LUFS-I or nil (off), limit = brickwall ceiling in dB or nil (off), loop =
+-- crossfade of the seamless loop in ms or nil (off).
 function M.defaults()
-  return { channels = nil, srate = nil, tail = 0, second_pass = false, normalize = nil, limit = nil }
+  return { channels = nil, srate = nil, tail = 0, loop = nil, normalize = nil, limit = nil }
 end
 
 -- The keys an asset may override (cfg.assets[guid].render), in UI order.
-M.KEYS = { 'channels', 'srate', 'tail', 'second_pass', 'normalize', 'limit' }
+-- srate is set only in the project's defaults (Settings), not per track/take.
+-- No second_pass key (0.3): a take renders with 2nd pass exactly when loop is on.
+M.KEYS = { 'channels', 'srate', 'tail', 'loop', 'normalize', 'limit' }
 
 -- The project's defaults (cfg.render_defaults) over the built-in ones. Pure.
 function M.project_defaults(project)
@@ -61,14 +69,14 @@ end
 
 -- A take's settings: the project's defaults, then its asset's (track's)
 -- overrides, then the take's own (in an override, false = off / auto / the
--- project's, except for second_pass); srate_project fills the sample rate
+-- project's); srate_project fills the sample rate
 -- when it is not set. Pure.
 function M.resolve(override, srate_project, take_override, project)
   local r = M.project_defaults(project)
   local function apply(o, k)
     local t = o and o[k]
     if t == nil then return end
-    if t == false and k ~= 'second_pass' then r[k] = (k == 'tail') and 0 or nil else r[k] = t end
+    if t == false then r[k] = (k == 'tail') and 0 or nil else r[k] = t end
   end
   for _, k in ipairs(M.KEYS) do
     apply(override, k)
@@ -173,7 +181,7 @@ function M.render_jobs(proj, jobs, dir)
 
     for _, job in ipairs(jobs) do
       local st = job.settings
-      reaper.GetSetProjectInfo(proj, 'RENDER_SETTINGS', STEMS | (st.second_pass and SECOND_PASS or 0), true)
+      reaper.GetSetProjectInfo(proj, 'RENDER_SETTINGS', STEMS | (st.loop and SECOND_PASS or 0), true)
       reaper.GetSetProjectInfo(proj, 'RENDER_SRATE', st.srate_used or 48000, true)
       reaper.GetSetProjectInfo(proj, 'RENDER_NORMALIZE', (st.normalize and NORMALIZE or 0) | (st.limit and BRICKWALL or 0), true)
       if st.normalize then reaper.GetSetProjectInfo(proj, 'RENDER_NORMALIZE_TARGET', M.db_to_amp(st.normalize), true) end
@@ -188,18 +196,24 @@ function M.render_jobs(proj, jobs, dir)
       reaper.SetTrackSelected(reaper.GetMasterTrack(proj), false)
       isolate(proj, s, job.asset.track)
       reaper.GetSetProjectInfo(proj, 'RENDER_CHANNELS', M.channels(job.asset, st), true)
+      local stop = job.block[2] + math.max(0, st.tail or 0)
       reaper.GetSetProjectInfo(proj, 'RENDER_STARTPOS', job.block[1], true)
-      reaper.GetSetProjectInfo(proj, 'RENDER_ENDPOS', job.block[2] + math.max(0, st.tail or 0), true)
+      reaper.GetSetProjectInfo(proj, 'RENDER_ENDPOS', stop, true)
       reaper.GetSetProjectInfo_String(proj, 'RENDER_PATTERN', job.name, true)
       reaper.Main_OnCommand(ACTION_RENDER, 0)
       if reaper.file_exists(path) then
-        local cues = M.take_markers(job.asset.track, job.block[1], job.block[2] + math.max(0, st.tail or 0))
+        local loop_err
+        if st.loop and st.loop > 0 then
+          local okl, e = M.loop_smooth(path, st.loop / 1000)
+          if not okl then loop_err = e end
+        end
+        local cues = M.take_markers(job.asset.track, job.block[1], stop)
         local cue_err
         if #cues > 0 then
           local okw, e = M.write_cues(path, cues, st.srate_used or 48000)
           if not okw then cue_err = e end
         end
-        results[#results + 1] = { job = job, path = path, cue_err = cue_err }
+        results[#results + 1] = { job = job, path = path, cue_err = cue_err, loop_err = loop_err }
       else
         results[#results + 1] = { job = job, err = 'not rendered (cancelled?): ' .. path }
       end
@@ -291,6 +305,95 @@ function M.write_cues(path, cues, srate)
   local o = io.open(tmp, 'wb')
   if not o then return nil, 'cannot write ' .. tmp end
   o:write('RIFF', string.pack('<I4', #body), body)
+  o:close()
+  os.remove(path)
+  local okr, e = os.rename(tmp, path)
+  if not okr then return nil, 'cannot replace ' .. path .. ': ' .. tostring(e) end
+  return true
+end
+
+-- Seamless loop, a post-process on the rendered file (same length, nothing
+-- rendered again). The click is the jump between the last frame and the first
+-- when the file wraps: per channel, jump = first - (the sample the end was
+-- heading to: last + (last - second to last)). Half of it is added to the end
+-- and half taken from the start, each over `seconds` with a raised-cosine ramp
+-- (1 at the junction, 0 at the far end, flat at both ends): the two sides meet
+-- at the junction and the waveform elsewhere is untouched. Integer samples are
+-- clamped to full scale. PCM 16/24/32 bit and float 32/64, plain or
+-- WAVE_FORMAT_EXTENSIBLE; RIFF only. Rewrites the file through path .. '.tmp'.
+-- Returns true or nil, error.
+function M.loop_smooth(path, seconds)
+  local f = io.open(path, 'rb')
+  if not f then return nil, 'cannot open ' .. path end
+  local data = f:read('a')
+  f:close()
+  if #data < 12 or data:sub(1, 4) ~= 'RIFF' or data:sub(9, 12) ~= 'WAVE' then
+    return nil, 'not a RIFF WAVE file (RF64?): ' .. path
+  end
+  local chunks, fmt, dat = {}, nil, nil
+  local p = 13
+  while p + 7 <= #data do
+    local id = data:sub(p, p + 3)
+    local size = string.unpack('<I4', data, p + 4)
+    local body_end = math.min(#data, p + 7 + size)
+    local c = { id = id, from = p, body = p + 8, size = math.min(size, body_end - p - 7),
+                to = math.min(#data, body_end + (size % 2)) }
+    chunks[#chunks + 1] = c
+    if id == 'fmt ' and not fmt then fmt = c elseif id == 'data' and not dat then dat = c end
+    p = c.to + 1
+  end
+  if not fmt or not dat then return nil, 'no fmt or data chunk: ' .. path end
+  local tag, nch, srate, _, align, bits = string.unpack('<I2I2I4I4I2I2', data, fmt.body)
+  if tag == 0xFFFE and fmt.size >= 26 then tag = string.unpack('<I2', data, fmt.body + 24) end
+  local bytes = bits // 8
+  local code, lo, hi
+  if tag == 1 and (bits == 16 or bits == 24 or bits == 32) then
+    code, hi = '<i' .. bytes, 2 ^ (bits - 1) - 1
+    lo = -hi - 1
+  elseif tag == 3 and (bits == 32 or bits == 64) then
+    code = bits == 32 and '<f' or '<d'
+  else
+    return nil, 'seamless loop: unsupported sample format (' .. tag .. ', ' .. bits .. ' bit): ' .. path
+  end
+  if nch < 1 or align ~= bytes * nch then return nil, 'seamless loop: odd block align: ' .. path end
+  local frames = dat.size // align
+  local x = math.floor(seconds * srate + 0.5)
+  x = math.min(x, frames // 2) -- the two ramps must not overlap
+  if x < 1 or frames < 3 then return true end
+  local function at(i, ch) return dat.body + i * align + ch * bytes end
+  local ramp = {}
+  for k = 0, x - 1 do ramp[k] = 0.5 + 0.5 * math.cos(math.pi * k / x) end
+  local head, tail = {}, {}
+  for ch = 0, nch - 1 do
+    local first = string.unpack(code, data, at(0, ch))
+    local last = string.unpack(code, data, at(frames - 1, ch))
+    local prev = string.unpack(code, data, at(frames - 2, ch))
+    local half = (first - (2 * last - prev)) / 2
+    for k = 0, x - 1 do
+      local h = string.unpack(code, data, at(k, ch)) - half * ramp[k]
+      local t = string.unpack(code, data, at(frames - 1 - k, ch)) + half * ramp[k]
+      if hi then
+        h = math.max(lo, math.min(hi, math.floor(h + 0.5)))
+        t = math.max(lo, math.min(hi, math.floor(t + 0.5)))
+      end
+      head[k * nch + ch + 1] = string.pack(code, h)
+      tail[(x - 1 - k) * nch + ch + 1] = string.pack(code, t)
+    end
+  end
+  local body = table.concat(head) .. data:sub(at(x, 0), at(frames - x, 0) - 1) .. table.concat(tail)
+  local parts = {}
+  for _, c in ipairs(chunks) do
+    if c == dat then
+      parts[#parts + 1] = 'data' .. string.pack('<I4', #body) .. body .. ((#body % 2 == 1) and '\0' or '')
+    else
+      parts[#parts + 1] = data:sub(c.from, c.to)
+    end
+  end
+  local out = 'WAVE' .. table.concat(parts)
+  local tmp = path .. '.tmp'
+  local o = io.open(tmp, 'wb')
+  if not o then return nil, 'cannot write ' .. tmp end
+  o:write('RIFF', string.pack('<I4', #out), out)
   o:close()
   os.remove(path)
   local okr, e = os.rename(tmp, path)

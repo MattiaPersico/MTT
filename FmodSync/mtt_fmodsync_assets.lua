@@ -4,9 +4,9 @@
 --   Muted items count for nothing: a folder item over muted items only is no
 --   take, and a block is made of unmuted items only (also its time bounds).
 --   take:  one file to render. When the folder track has items of its own (the
---          folder items of an nvk render), each of them is a take, numbered by
---          the number at the end of its name ("..._05" = take 5; no number = the
---          next free one) and known by the item's GUID. Otherwise a take is a
+--          folder items of an nvk render), each of them is a take, numbered
+--          1, 2, 3... in time order (its name is not read) and known by the
+--          item's GUID. Otherwise a take is a
 --          block of items on its children: items that overlap or are closer than
 --          `gap` seconds belong to the same block, numbered 1, 2, 3... in time
 --          order and known by "<track GUID>#<number>".
@@ -74,30 +74,15 @@ function M.expand(template, vars)
   return out, unknown
 end
 
--- Numbers the folder items {s, e, label, guid}: the number at the end of the
--- label when it is free, else the next free one. Returns blocks in time order
--- with .index. start: the project's first number (1, or 0 with Settings >
--- Numbering): a label number is read in it ("_00" is the first take when it
--- is 0); .index stays 1 for the first take either way. Pure.
-function M.number_items(items, start)
-  start = start or 1
-  local sorted = {}
-  for i, it in ipairs(items) do sorted[i] = it end
-  table.sort(sorted, function(a, b) return a[1] < b[1] end)
-  local used, out, pending = {}, {}, {}
-  for _, it in ipairs(sorted) do
-    local n = tonumber((it.label or ''):match('_(%d+)%s*$'))
-    if n then n = n - start + 1 end
-    local b = { it[1], it[2], label = it.label, guid = it.guid }
-    if n and n > 0 and not used[n] then b.index = n; used[n] = true else pending[#pending + 1] = b end
-    out[#out + 1] = b
-  end
-  local next_free = 1
-  for _, b in ipairs(pending) do
-    while used[next_free] do next_free = next_free + 1 end
-    b.index = next_free
-    used[next_free] = true
-  end
+-- Numbers the folder items {s, e, label, guid} 1, 2, 3... in time order, like
+-- the blocks of child items. Their names are not read: a number left in a
+-- folder item's name (by an nvk render, or a copied item) does not count.
+-- Returns blocks in time order with .index. Pure.
+function M.number_items(items)
+  local out = {}
+  for i, it in ipairs(items) do out[i] = { it[1], it[2], label = it.label, guid = it.guid } end
+  table.sort(out, function(x, y) return x[1] < y[1] end)
+  for i, b in ipairs(out) do b.index = i end
   return out
 end
 
@@ -198,8 +183,8 @@ end
 -- Reads the assets of a project: { { guid, name, track, nchan, blocks,
 -- block_source }, ... } in track order, assets with no take left out; each
 -- block = { start, end, index, key, label }. gap: seconds between items still
--- counted as one block. start: the first number of $index (see number_items).
-function M.scan(proj, gap, start)
+-- counted as one block.
+function M.scan(proj, gap)
   local n = reaper.CountTracks(proj)
   local assets, by_track = {}, {}
   local intervals = {}  -- asset -> list of {s, e, label}
@@ -267,7 +252,7 @@ function M.scan(proj, gap, start)
       a.own_items = M.with_sound(a.own_items, intervals[a])
     end
     if #a.own_items > 0 then
-      a.blocks, a.block_source = M.number_items(a.own_items, start), 'folder items'
+      a.blocks, a.block_source = M.number_items(a.own_items), 'folder items'
     else
       a.blocks, a.block_source = M.merge_blocks(intervals[a], gap), 'child items'
       for i, b in ipairs(a.blocks) do b.index = i end
