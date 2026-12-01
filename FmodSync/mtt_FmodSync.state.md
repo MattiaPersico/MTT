@@ -1,14 +1,12 @@
 # mtt_FmodSync — where we left off
 
-updated: 2026-11-30
+updated: 2026-12-01
 - Done:
-  - Folder item names no longer number takes (user's decision on 2026-11-30: a folder item named "Zone_Courtyard_04", the only take of its asset, was numbered 04). assets.number_items numbers folder items 1, 2, 3... in time order, like child-item blocks; the label is still kept for $item. Takes already in FMOD under an old number show Rename. Settings > Numbering tip updated. Full and Mini. Untested in REAPER.
-  - Reopening remembers the dock (reported by the user on 2026-11-27: reopened, it was no longer docked). Cause: the FMOD Sync action always undocked the window on its first frame. Now FMOD Sync opens as the window was last (ExtState `docked` = 1: docked again in the docker in ExtState `dock_id`, request 'redock'); FMOD Sync Mini still always opens docked. Untested in REAPER.
-  - 0.3 Loop (asked by the user on 2026-11-27: files with many effects click where they loop, even with 2nd pass). One checkbox "Loop" in the panel (full and Mini) and in Settings > Render defaults, same three levels as the others (project < track < take); the 2nd pass checkbox is gone (user's choice): a take renders with 2nd pass exactly when Loop is on, and a `second_pass` value in a config is dropped on load. Loop also runs a post-process on the rendered file (the user wants a fix on the file, not a longer render: the tail wrap is the 2nd pass's job): render.loop_smooth measures per channel the jump at the junction (first sample minus what the end was heading to: 2*last - second to last), adds half of it to the end and takes half from the start, each over 30 ms (`loop` stores the ms, V.LOOP_XFADE_MS, no field for it) with a raised-cosine ramp; same length, the rest untouched. Runs before the take markers are written; failures go to the render report ("seamless loop not applied"). PCM 16/24/32 and float, RIFF only. Checked outside REAPER on a synthetic 24-bit stereo WAV: jump at the wrap from 3.2M to 1 (24-bit steps), length and middle unchanged; untested in REAPER.
-  - 0.3 Sample rate no longer in the panel (full and Mini): only Settings > Render defaults, default Project. A track's or take's own `srate` in a config is dropped on load.
+  - 0.4 (repo audit, 2026-12-01): the look comes from Lib/mtt_ui.lua, the shared MTT style extracted from this script (palette, theme colours when docked, square corners, fonts 15/13, paddings, accent button, align_right, button_width, tooltip); the copy in this file is gone. Nothing on screen is meant to change. The footer's smaller text pushes only a size (the current face), as before with the same font. index.xml ships Lib/mtt_ui.lua with the package. Syntax and argcheck: same findings as before (known false positives).
 - Not done:
   - Presets (per user, export/import), sync preview (including files only in FMOD: delete or ignore), log, a Sync button without rendering.
 - Waiting on:
+  - A REAPER look at 0.4, floating and docked (Mini): identical to 0.3, footer included.
   - A test in REAPER of Loop (2nd pass + fix) and of the panel without Rate and 2nd pass.
   - A test in REAPER of the 0.1/0.2 single window (dock / undock by icon, by dragging, by the other action; selection kept; full screen left on dock), no "Use track settings", no "Same line".
   - The older changes below, written and not yet confirmed by the user in REAPER.

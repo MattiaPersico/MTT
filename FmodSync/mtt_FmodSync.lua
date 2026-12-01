@@ -20,7 +20,7 @@
 -- 0.3: "Seamless loop" render setting; sample rate only in Settings.
 
 local major_version = 0
-local minor_version = 3
+local minor_version = 4
 local VERSION = major_version .. '.' .. minor_version
 
 if not reaper.APIExists('ImGui_GetBuiltinPath') then
@@ -66,143 +66,39 @@ local MINI = reaper.GetExtState(EXT, 'docked') == '1'
 local ctx = ImGui.CreateContext('mtt_FmodSync', ImGui.ConfigFlags_DockingEnable)
 
 ------------------------------------------------------------------------------
--- Look: the palette, rounding and font of mtt_MetadataAssistant.
-
-local COL_ERR = 0xFF6464FF
-local COL_WARN = 0xE6B43CFF
-local COL_OK = 0x78D278FF
-local COL_DIM = 0x9A9A9AFF
-local COL_ACCENT = 0xE89B3CFF
-local COL_SELECTED = 0x9A6322FF
-local COL_SELECTED_HOVER = 0xAE7229FF
-local COL_SELECTED_ACTIVE = 0x84541AFF
-local COL_BUTTON = 0x303435FF
-local palette = {
-  { ImGui.Col_WindowBg, 0x191A1BFF }, { ImGui.Col_TitleBg, 0x202223FF },
-  { ImGui.Col_TitleBgActive, 0x292B2CFF }, { ImGui.Col_Text, 0xECEEEBFF },
-  { ImGui.Col_TextDisabled, 0xA6AAA8FF }, { ImGui.Col_Separator, 0x464A49FF },
-  { ImGui.Col_FrameBg, 0x2D3031FF }, { ImGui.Col_FrameBgHovered, 0x373B3CFF },
-  { ImGui.Col_FrameBgActive, 0x3C4142FF }, { ImGui.Col_Button, COL_BUTTON },
-  { ImGui.Col_ButtonHovered, 0x414948FF }, { ImGui.Col_ButtonActive, 0x4D5956FF },
-  { ImGui.Col_CheckMark, COL_ACCENT }, { ImGui.Col_Header, 0x3A3328FF },
-  { ImGui.Col_HeaderHovered, 0x4D4129FF }, { ImGui.Col_HeaderActive, COL_SELECTED },
-  { ImGui.Col_SliderGrab, COL_ACCENT }, { ImGui.Col_SliderGrabActive, 0xF0B462FF },
-  { ImGui.Col_TextSelectedBg, 0xE89B3C66 },
-  { ImGui.Col_ScrollbarGrab, 0x58534AFF }, { ImGui.Col_ScrollbarGrabHovered, 0x756A4FFF },
-  { ImGui.Col_ScrollbarGrabActive, COL_ACCENT },
-  { ImGui.Col_ResizeGrip, 0xE89B3C33 }, { ImGui.Col_ResizeGripHovered, 0xE89B3C99 },
-  { ImGui.Col_ResizeGripActive, COL_ACCENT },
-}
-local ITEM_SPACING_X = 8
-local FRAME_PAD_X = 9
-local function style_vars()
-  return {
-  -- No rounded corners anywhere, as mtt_Shelf next to it in the docker.
-  { ImGui.StyleVar_WindowRounding, 0 }, { ImGui.StyleVar_ChildRounding, 0 },
-  { ImGui.StyleVar_PopupRounding, 0 }, { ImGui.StyleVar_ScrollbarRounding, 0 },
-  { ImGui.StyleVar_GrabRounding, 0 }, { ImGui.StyleVar_FrameRounding, 0 },
-  { ImGui.StyleVar_WindowPadding, MINI and 10 or 16, MINI and 8 or 14 },
-  { ImGui.StyleVar_ItemSpacing, ITEM_SPACING_X, MINI and 5 or 7 },
-  { ImGui.StyleVar_FramePadding, FRAME_PAD_X, MINI and 3 or 5 },
-  }
-end
-
--- Font size of each view; `font` is the one of the current frame.
-V.font_sizes = { full = 15, mini = 13 }
-V.fonts = {}
-for view, size in pairs(V.font_sizes) do
-  local ok, f = pcall(function()
-    local f = ImGui.CreateFont('sans-serif', size)
-    ImGui.Attach(ctx, f)
-    return f
-  end)
-  V.fonts[view] = ok and f or nil
-end
-local font = V.fonts.full
-
--- Mini sits in REAPER's docker: its colours come from the REAPER theme's
--- background (col_main_bg, as mtt_Shelf does), frames and buttons a little
--- lighter (darker on a light theme). Read every frame: the theme may change.
-local function theme_palette()
-  local native = reaper.GetThemeColor('col_main_bg', 0)
-  if not native or native == -1 then return {} end
-  local r, g, b = reaper.ColorFromNative(native)
-  local light = (0.299 * r + 0.587 * g + 0.114 * b) > 128
-  local function shade(d, a)
-    if light then d = -d end
-    local function c(v) return math.max(0, math.min(255, v + d)) end
-    return (c(r) << 24) | (c(g) << 16) | (c(b) << 8) | (a or 0xFF)
-  end
-  local out = {
-    { ImGui.Col_WindowBg, shade(0) }, { ImGui.Col_ChildBg, 0 }, { ImGui.Col_PopupBg, shade(10) },
-    { ImGui.Col_FrameBg, shade(20) }, { ImGui.Col_FrameBgHovered, shade(30) }, { ImGui.Col_FrameBgActive, shade(36) },
-    { ImGui.Col_Button, shade(26) }, { ImGui.Col_ButtonHovered, shade(38) }, { ImGui.Col_ButtonActive, shade(48) },
-    { ImGui.Col_TableHeaderBg, shade(16) }, { ImGui.Col_TableBorderStrong, shade(34) },
-    { ImGui.Col_TableBorderLight, shade(24) }, { ImGui.Col_TableRowBg, 0 }, { ImGui.Col_TableRowBgAlt, shade(8, 0x80) },
-    { ImGui.Col_Separator, shade(34) }, { ImGui.Col_Border, shade(30) },
-  }
-  if light then
-    out[#out + 1] = { ImGui.Col_Text, 0x1E1F20FF }
-    out[#out + 1] = { ImGui.Col_TextDisabled, 0x5E6260FF }
-  end
-  return out
-end
-
-local pushed_theme = 0
-local function push_style()
-  local view = MINI and 'mini' or 'full'
-  font = V.fonts[view]
-  V.pushed_font = font
-  if font then ImGui.PushFont(ctx, font, V.font_sizes[view]) end
-  for _, pair in ipairs(palette) do ImGui.PushStyleColor(ctx, pair[1], pair[2]) end
-  pushed_theme = 0
-  if MINI then
-    local theme = theme_palette()
-    for _, pair in ipairs(theme) do ImGui.PushStyleColor(ctx, pair[1], pair[2]) end
-    pushed_theme = #theme
-  end
-  local vars = style_vars()
-  for _, v in ipairs(vars) do
-    if v[3] then ImGui.PushStyleVar(ctx, v[1], v[2], v[3]) else ImGui.PushStyleVar(ctx, v[1], v[2]) end
-  end
-  V.pushed_vars = #vars
-end
-
-local function pop_style()
-  ImGui.PopStyleVar(ctx, V.pushed_vars)
-  ImGui.PopStyleColor(ctx, #palette + pushed_theme)
-  if V.pushed_font then ImGui.PopFont(ctx) end
-end
-
-local function accent_button(label, width)
-  ImGui.PushStyleColor(ctx, ImGui.Col_Button, COL_SELECTED)
-  ImGui.PushStyleColor(ctx, ImGui.Col_ButtonHovered, COL_SELECTED_HOVER)
-  ImGui.PushStyleColor(ctx, ImGui.Col_ButtonActive, COL_SELECTED_ACTIVE)
-  local clicked = ImGui.Button(ctx, label, width or 0)
-  ImGui.PopStyleColor(ctx, 3)
-  return clicked
-end
-
-local function align_right(width)
-  local avail = ImGui.GetContentRegionAvail(ctx)
-  if avail > width then ImGui.SetCursorPosX(ctx, ImGui.GetCursorPosX(ctx) + avail - width) end
-end
-
-local function button_width(label)
-  return ImGui.CalcTextSize(ctx, label) + 2 * FRAME_PAD_X
-end
-
--- Tooltip for the item just drawn, also while it is disabled.
-local function tip(text)
-  if text and text ~= '' and ImGui.IsItemHovered(ctx, ImGui.HoveredFlags_AllowWhenDisabled) then
-    if ImGui.BeginTooltip(ctx) ~= false then
-      ImGui.PushTextWrapPos(ctx, ImGui.GetFontSize(ctx) * 30)
-      ImGui.Text(ctx, text)
-      ImGui.PopTextWrapPos(ctx)
-      ImGui.EndTooltip(ctx)
+-- Look: Lib/mtt_ui.lua, the shared MTT style (this script is its reference):
+-- fixed dark palette floating, the REAPER theme's colours docked (Mini), no
+-- rounded corners, sans-serif 15 floating and 13 docked. Found beside this
+-- script (ReaPack) or in Lib/ above it (repository).
+local UI
+do
+  local dir = script_path
+  for _ = 0, 3 do
+    for _, p in ipairs({ dir .. 'mtt_ui.lua', dir .. 'Lib/mtt_ui.lua' }) do
+      if not UI and reaper.file_exists(p) then UI = dofile(p) end
     end
+    dir = dir .. '../'
   end
 end
+if not UI then
+  reaper.MB('mtt_ui.lua is missing: reinstall FMOD Sync from ReaPack.', 'FMOD Sync', 0)
+  return
+end
+local ui = UI.new(ImGui, ctx)
+
+local COL_ERR, COL_WARN, COL_OK, COL_DIM = ui.COL.ERR, ui.COL.WARN, ui.COL.OK, ui.COL.DIM
+local COL_ACCENT, COL_BUTTON = ui.COL.ACCENT, ui.COL.BUTTON
+local COL_SELECTED, COL_SELECTED_HOVER, COL_SELECTED_ACTIVE =
+  ui.COL.SELECTED, ui.COL.SELECTED_HOVER, ui.COL.SELECTED_ACTIVE
+local ITEM_SPACING_X = UI.ITEM_SPACING_X
+local FRAME_PAD_X = UI.FRAME_PAD_X
+
+-- MINI follows the dock of the frame before (see above).
+local function push_style() ui.push({ docked = MINI }) end
+local function pop_style() ui.pop() end
+local accent_button, align_right, button_width, tip =
+  ui.accent_button, ui.align_right, ui.button_width, ui.tip
+
 
 -- A square icon button one frame tall (as in mtt_MetadataAssistant).
 local function icon_button(id, active, paint)
@@ -3135,7 +3031,7 @@ end
 local function draw_footer()
   local col, text, help = footer_status()
   local full = ImGui.GetFrameHeight(ctx) -- the gear's size, at the normal font
-  if font then ImGui.PushFont(ctx, font, FOOTER_SIZE) end
+  ImGui.PushFont(ctx, nil, FOOTER_SIZE) -- the current face, smaller
   ImGui.PushStyleVar(ctx, ImGui.StyleVar_FramePadding, 6, 1)
   local x, y = ImGui.GetCursorScreenPos(ctx)
   local h = ImGui.GetFrameHeight(ctx)
@@ -3151,7 +3047,7 @@ local function draw_footer()
   ImGui.TextColored(ctx, col, text)
   tip(help)
   ImGui.PopStyleVar(ctx)
-  if font then ImGui.PopFont(ctx) end
+  ImGui.PopFont(ctx)
   ImGui.SameLine(ctx)
   ImGui.SetCursorScreenPos(ctx, (ImGui.GetCursorScreenPos(ctx)), line_y)
   draw_gear() -- full size: the footer is as tall as it
@@ -3159,11 +3055,11 @@ end
 
 -- Height the footer takes, with the spacing above it.
 local function footer_height()
-  if font then ImGui.PushFont(ctx, font, FOOTER_SIZE) end
+  ImGui.PushFont(ctx, nil, FOOTER_SIZE) -- the current face, smaller
   ImGui.PushStyleVar(ctx, ImGui.StyleVar_FramePadding, 6, 1)
   local h = ImGui.GetFrameHeight(ctx)
   ImGui.PopStyleVar(ctx)
-  if font then ImGui.PopFont(ctx) end
+  ImGui.PopFont(ctx)
   return math.max(h, ImGui.GetFrameHeight(ctx)) + 2 * select(2, ImGui.GetStyleVar(ctx, ImGui.StyleVar_ItemSpacing))
 end
 
