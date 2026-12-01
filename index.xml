@@ -13,10 +13,11 @@
   </category>
   <category name="Snapspace">
     <reapack name="mtt_snapspace.lua" type="script" desc="Snapspace">
-      <version name="0.61" author="Mattia Persico" time="2026-12-01T19:53:35Z">
+      <version name="0.62" author="Mattia Persico" time="2026-12-01T20:34:05Z">
           <source main="main" file="mtt_snapspace.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/Snapspace/mtt_snapspace.lua</source>
           <source file="voronoi.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/Snapspace/voronoi.lua</source>
           <source file="mtt_ui.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/Lib/mtt_ui.lua</source>
+          <source file="mtt_fullscreen.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/Lib/mtt_fullscreen.lua</source>
           <!-- socket module -->
           <source file="socket module/dkjson.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/Snapspace/socket%20module/dkjson.lua</source>
           <source file="socket module/ftp.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/Snapspace/socket%20module/ftp.lua</source>
