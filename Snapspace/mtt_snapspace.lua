@@ -9,9 +9,14 @@ For information about the MIT-licensed dependency, refer to the file voronoi.lua
 
 
 local major_version = 0
-local minor_version = 59
+local minor_version = 60
 
 local name = 'Snapspace ' .. tostring(major_version) .. '.' .. tostring(minor_version)
+
+if not reaper.APIExists('ImGui_GetBuiltinPath') then
+    reaper.MB('ReaImGui is required (ReaPack: ReaTeam Extensions).', name, 0)
+    return
+end
 
 local ON_SPACEBAR_PRESSED = '40044' --'_4d1cade28fdc481a931786c4bb44c78d'
 local ON_SHIFT_SPACEBAR_PRESSED = '' --'_b254db4208aa487c98dc725e435e531c'
@@ -290,7 +295,9 @@ end
 
 local save_icon, bin_icon, cog_icon, link_icon = ensureIcons()
 
-dofile(reaper.GetResourcePath() .. '/Scripts/ReaTeam Extensions/API/imgui.lua')('0.10')
+-- ReaImGui's own copy of the 0.10 shim (the ReaTeam path exists only with a
+-- ReaPack install of ReaImGui)
+dofile(reaper.ImGui_GetBuiltinPath() .. '/imgui.lua')('0.10')
 local ctx = reaper.ImGui_CreateContext(name)
 
 --[[ if OS:match('Win') then
@@ -299,32 +306,30 @@ else -- Linux and Macos
   reaper.ImGui_SetConfigVar(ctx, reaper.ImGui_ConfigVar_MacOSXBehaviors(), true)
 end ]]
 
-local comic_sans
-local comic_sans_smaller
-local comic_sans_bigger
-local new_line_font
-
-local comic_sans_size = 13
-local comic_sans_smaller_size = 11
-local comic_sans_bigger_size = 12
-local new_line_font_size = 1
-
-if OS == "OSX32" or OS == "OSX64" or OS == "macOS-arm64" then
-    comic_sans = reaper.ImGui_CreateFont('Comic Sans MS', 18)
-    comic_sans_bigger = reaper.ImGui_CreateFont('Comic Sans MS', 21)
-    comic_sans_smaller = reaper.ImGui_CreateFont('Comic Sans MS', 17)
-    new_line_font = reaper.ImGui_CreateFont('Comic Sans MS', 2)
-else
-    comic_sans = reaper.ImGui_CreateFont('C:/Windows/Fonts/comic.ttf', 18)
-    comic_sans_bigger = reaper.ImGui_CreateFont('C:/Windows/Fonts/comic.ttf', 21)
-    comic_sans_smaller = reaper.ImGui_CreateFont('C:/Windows/Fonts/comic.ttf', 17)
-    new_line_font = reaper.ImGui_CreateFont('C:/Windows/Fonts/comic.ttf', 2)
+-- The shared MTT look (Lib/mtt_ui.lua, as FMOD Sync). Text stays at the sizes
+-- the windows were laid out for (13, 11 for the small labels); a size-1 font
+-- still makes the thin spacer lines between the preferences' sections.
+package.path = reaper.ImGui_GetBuiltinPath() .. '/?.lua;' .. package.path
+local ImGui = require 'imgui' '0.10'
+local ui_script_path = debug.getinfo(1, 'S').source:match[[^@?(.*[\/])[^\/]-$]]
+local function load_ui()
+    local dir = ui_script_path
+    for _ = 0, 3 do -- beside the script (ReaPack), else Lib/ above it (repository)
+        for _, p in ipairs({ dir .. 'mtt_ui.lua', dir .. 'Lib/mtt_ui.lua' }) do
+            if reaper.file_exists(p) then return dofile(p) end
+        end
+        dir = dir .. '../'
+    end
 end
-
-reaper.ImGui_Attach(ctx, comic_sans)
-reaper.ImGui_Attach(ctx, comic_sans_bigger)
-reaper.ImGui_Attach(ctx, comic_sans_smaller)
-reaper.ImGui_Attach(ctx, new_line_font)
+local UI = load_ui()
+if not UI then
+    reaper.MB('mtt_ui.lua is missing: reinstall Snapspace from ReaPack.', name, 0)
+    return
+end
+local FONT_SIZE = 13
+local SMALL_FONT_SIZE = 11
+local SPACER_FONT_SIZE = 1
+local ui = UI.new(ImGui, ctx, { font_size = FONT_SIZE })
 
 local grouped_parameters = {}
 local points_list = {}
@@ -702,53 +707,7 @@ end
 
 function gui_loop()
 
-    reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_WindowBg(), reaper.ImGui_ColorConvertDouble4ToU32(0.1, 0.1, 0.1, 1))
-  
-    reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Border(), reaper.ImGui_ColorConvertDouble4ToU32(0.45, 0.45, 0.45, 2)) 
-    reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_BorderShadow(), reaper.ImGui_ColorConvertDouble4ToU32(0, 0, 0, 2))
-  
-    reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Header(), reaper.ImGui_ColorConvertDouble4ToU32(0.1, 0.1, 0.1, 2)) 
-    reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_HeaderActive(), reaper.ImGui_ColorConvertDouble4ToU32(0.1, 0.1, 0.1, 2))
-    reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_HeaderHovered(), reaper.ImGui_ColorConvertDouble4ToU32(0.18, 0.18, 0.18, 2)) 
-  
-    reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_MenuBarBg(), reaper.ImGui_ColorConvertDouble4ToU32(0.1, 0.1, 0.1, 2)) 
-  
-    reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Button(), reaper.ImGui_ColorConvertDouble4ToU32(0.18, 0.18, 0.18, 2))
-    reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ButtonHovered(), reaper.ImGui_ColorConvertDouble4ToU32(0.3, 0.3, 0.3, 2))
-    reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ButtonActive(), reaper.ImGui_ColorConvertDouble4ToU32(0.18, 0.18, 0.18, 2))
-    
-    reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ResizeGrip(), reaper.ImGui_ColorConvertDouble4ToU32(0.1, 0.1, 0.1, 2))
-    reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ResizeGripActive(), reaper.ImGui_ColorConvertDouble4ToU32(0.3, 0.3, 0.3, 2))
-    reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ResizeGripHovered(), reaper.ImGui_ColorConvertDouble4ToU32(0.18, 0.18, 0.18, 2))
-
-    reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_TitleBg(), reaper.ImGui_ColorConvertDouble4ToU32(0.14, 0.14, 0.14, 2)) 
-    reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_TitleBgActive(), reaper.ImGui_ColorConvertDouble4ToU32(0.18, 0.18, 0.18, 2))
-    reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_TitleBgCollapsed(), reaper.ImGui_ColorConvertDouble4ToU32(0.18, 0.18, 0.18, 2))
-  
-    reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_FrameBg(), reaper.ImGui_ColorConvertDouble4ToU32(0.2, 0.2, 0.2, 2))
-    reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_FrameBgActive(), reaper.ImGui_ColorConvertDouble4ToU32(0.4, 0.4, 0.4, 2))
-    reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_FrameBgHovered(), reaper.ImGui_ColorConvertDouble4ToU32(0.25, 0.25, 0.25, 2))
-  
-    reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_SliderGrab(), reaper.ImGui_ColorConvertDouble4ToU32(0.5, 0.5, 0.5, 2))
-    reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_SliderGrabActive(), reaper.ImGui_ColorConvertDouble4ToU32(0.13, 0.13, 0.13, 2))
-    
-    reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_CheckMark(), reaper.ImGui_ColorConvertDouble4ToU32(0.8, 0.8, 0.8, 2))
-  
-    reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Separator(), reaper.ImGui_ColorConvertDouble4ToU32(0.35, 0.35, 0.35, 2))
-  
-    reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_ScrollbarSize(), 10)
-    reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ScrollbarBg(), reaper.ImGui_ColorConvertDouble4ToU32(0.09, 0.09, 0.09, 1))
-    reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ScrollbarGrab(), reaper.ImGui_ColorConvertDouble4ToU32(0.3, 0.3, 0.3, 1))
-    reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ScrollbarGrabActive(), reaper.ImGui_ColorConvertDouble4ToU32(0.2, 0.2, 0.2, 1))
-    reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ScrollbarGrabHovered(), reaper.ImGui_ColorConvertDouble4ToU32(0.5, 0.5, 0.5, 1))
-    
-    reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_WindowRounding(), 7)
-    reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_ScrollbarRounding(), 7)
-    reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_GrabRounding(), 7)
-    reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_ChildRounding(), 7)
-    reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_FrameRounding(), 5) 
-  
-    reaper.ImGui_PushFont(ctx, comic_sans, comic_sans_size)
+    ui.push()
 
     reaper.ImGui_SetNextWindowSizeConstraints(ctx, MAX_MAIN_WINDOW_WIDTH, MAX_MAIN_WINDOW_HEIGHT, 900, 900, EEL_DUMMY_FUNCTION)
 
@@ -794,7 +753,7 @@ function gui_loop()
             local flags = reaper.ImGui_WindowFlags_NoCollapse()
             --reaper.ImGui_SetNextWindowFocus(ctx)
             reaper.ImGui_SetNextWindowSizeConstraints(ctx, 300, 268, 300 * 1.5, 268 * 1.55, EEL_DUMMY_FUNCTION)
-            local cpw_visible, cpw_open = reaper.ImGui_Begin(ctx, 'Color Picker', flags)
+            local cpw_visible, cpw_open = reaper.ImGui_Begin(ctx, 'Color Picker', true, flags)
       
             if cpw_visible then
                 colorPickerWindow()
@@ -833,40 +792,7 @@ function gui_loop()
 
     end
   
-    reaper.ImGui_PopFont(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleVar(ctx)
-    reaper.ImGui_PopStyleVar(ctx)
-    reaper.ImGui_PopStyleVar(ctx)  
-    reaper.ImGui_PopStyleVar(ctx)
-    reaper.ImGui_PopStyleVar(ctx)
-    reaper.ImGui_PopStyleVar(ctx)
+    ui.pop()
 
     if mw_open and PROJECT_NAME ~= '' and quit == false then
         reaper.defer(loop)
@@ -3021,7 +2947,7 @@ function mainWindow()
         reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Text(), reaper.ImGui_ColorConvertDouble4ToU32(1, 1, 1, 0.1))
     end
 
-    reaper.ImGui_PushFont(ctx, comic_sans_smaller, comic_sans_smaller_size)
+    reaper.ImGui_PushFont(ctx, nil, SMALL_FONT_SIZE)
     reaper.ImGui_SetCursorPosY(ctx, ACTION_WINDOW_HEIGHT - 125)
     reaper.ImGui_SetCursorPosX(ctx, 9)
     reaper.ImGui_Text(ctx, "Right-Click: make a snapshot of current FXs\nLeft-Drag on Snapshot: move\nShift + Left-Click on Snapshot: remove\nLeft-Click on Snapshot: select and load FXs values\nMouse-Wheel on Snapshot: adjust range\nCtrl + Mouse-Wheel: adjust Smooth\nLeft-Drag: interpolate")
@@ -3358,7 +3284,7 @@ function preferencesWindow()
     -- IGNORE PARAMETERS (PRE-SAVE)
     reaper.ImGui_Text(ctx, 'Ignore Parameters')
     --reaper.ImGui_Text(ctx, 'Pre Save')
-    reaper.ImGui_PushFont(ctx, new_line_font, new_line_font_size)
+    reaper.ImGui_PushFont(ctx, nil, SPACER_FONT_SIZE)
     reaper.ImGui_NewLine(ctx)
     reaper.ImGui_PopFont(ctx)
     reaper.ImGui_SetNextItemWidth(ctx, PREF_WINDOW_WIDTH - 85)
@@ -3375,7 +3301,7 @@ function preferencesWindow()
         is_name_edited = true
     end
 
-    reaper.ImGui_PushFont(ctx, new_line_font, new_line_font_size)
+    reaper.ImGui_PushFont(ctx, nil, SPACER_FONT_SIZE)
     reaper.ImGui_NewLine(ctx)
     reaper.ImGui_PopFont(ctx)
     reaper.ImGui_SetNextItemWidth(ctx, PREF_WINDOW_WIDTH - 85)
@@ -3392,7 +3318,7 @@ function preferencesWindow()
         is_name_edited = true
     end
 
-    reaper.ImGui_PushFont(ctx, new_line_font, new_line_font_size)
+    reaper.ImGui_PushFont(ctx, nil, SPACER_FONT_SIZE)
     reaper.ImGui_NewLine(ctx)
     reaper.ImGui_NewLine(ctx)
     reaper.ImGui_NewLine(ctx)
@@ -3401,7 +3327,7 @@ function preferencesWindow()
 
     -- IGNORE FX PRE-SAVE
     reaper.ImGui_Text(ctx, 'Ignore Fx')
-    reaper.ImGui_PushFont(ctx, new_line_font, new_line_font_size)
+    reaper.ImGui_PushFont(ctx, nil, SPACER_FONT_SIZE)
     reaper.ImGui_NewLine(ctx)
     reaper.ImGui_PopFont(ctx)
     reaper.ImGui_SetNextItemWidth(ctx, PREF_WINDOW_WIDTH - 85)
@@ -3420,7 +3346,7 @@ function preferencesWindow()
     
     
     -- IGNORE FX POST-SAVE
-    reaper.ImGui_PushFont(ctx, new_line_font, new_line_font_size)
+    reaper.ImGui_PushFont(ctx, nil, SPACER_FONT_SIZE)
     reaper.ImGui_NewLine(ctx)
     reaper.ImGui_PopFont(ctx)
     reaper.ImGui_SetNextItemWidth(ctx, PREF_WINDOW_WIDTH - 85)
@@ -3437,7 +3363,7 @@ function preferencesWindow()
         is_name_edited = true
     end
 
-    reaper.ImGui_PushFont(ctx, new_line_font, new_line_font_size)
+    reaper.ImGui_PushFont(ctx, nil, SPACER_FONT_SIZE)
     reaper.ImGui_NewLine(ctx)
     reaper.ImGui_NewLine(ctx)
     reaper.ImGui_NewLine(ctx)
@@ -3446,7 +3372,7 @@ function preferencesWindow()
 
     -- IGNORE TRACKS PRE-SAVE
     reaper.ImGui_Text(ctx, 'Ignore Tracks')
-    reaper.ImGui_PushFont(ctx, new_line_font, new_line_font_size)
+    reaper.ImGui_PushFont(ctx, nil, SPACER_FONT_SIZE)
     reaper.ImGui_NewLine(ctx)
     reaper.ImGui_PopFont(ctx)
     reaper.ImGui_SetNextItemWidth(ctx, PREF_WINDOW_WIDTH - 85)
@@ -3467,7 +3393,7 @@ function preferencesWindow()
 
 
     -- IGNORE TRACKS POST-SAVE
-    reaper.ImGui_PushFont(ctx, new_line_font, new_line_font_size)
+    reaper.ImGui_PushFont(ctx, nil, SPACER_FONT_SIZE)
     reaper.ImGui_NewLine(ctx)
     reaper.ImGui_PopFont(ctx)
     reaper.ImGui_SetNextItemWidth(ctx, PREF_WINDOW_WIDTH - 85)
@@ -3484,7 +3410,7 @@ function preferencesWindow()
         is_name_edited = true
     end
     
-    reaper.ImGui_PushFont(ctx, new_line_font, new_line_font_size)
+    reaper.ImGui_PushFont(ctx, nil, SPACER_FONT_SIZE)
     reaper.ImGui_NewLine(ctx)
     reaper.ImGui_NewLine(ctx)
     reaper.ImGui_NewLine(ctx)
@@ -3507,7 +3433,7 @@ function preferencesWindow()
 
     end
 
-    reaper.ImGui_PushFont(ctx, new_line_font, new_line_font_size)
+    reaper.ImGui_PushFont(ctx, nil, SPACER_FONT_SIZE)
     reaper.ImGui_NewLine(ctx)
     reaper.ImGui_NewLine(ctx)
     reaper.ImGui_NewLine(ctx)
@@ -3515,7 +3441,7 @@ function preferencesWindow()
     
     reaper.ImGui_Text(ctx, 'Keyboard Hooked Actions')
     --reaper.ImGui_Text(ctx, 'Pre Save')
-    reaper.ImGui_PushFont(ctx, new_line_font, new_line_font_size)
+    reaper.ImGui_PushFont(ctx, nil, SPACER_FONT_SIZE)
     reaper.ImGui_NewLine(ctx)
     reaper.ImGui_PopFont(ctx)
     reaper.ImGui_SetNextItemWidth(ctx, PREF_WINDOW_WIDTH - 140)
@@ -3532,7 +3458,7 @@ function preferencesWindow()
         is_name_edited = true
     end
 
-    reaper.ImGui_PushFont(ctx, new_line_font, new_line_font_size)
+    reaper.ImGui_PushFont(ctx, nil, SPACER_FONT_SIZE)
     reaper.ImGui_NewLine(ctx)
     reaper.ImGui_PopFont(ctx)
     reaper.ImGui_SetNextItemWidth(ctx, PREF_WINDOW_WIDTH - 140)
@@ -3549,7 +3475,7 @@ function preferencesWindow()
         is_name_edited = true
     end
 
-    reaper.ImGui_PushFont(ctx, new_line_font, new_line_font_size)
+    reaper.ImGui_PushFont(ctx, nil, SPACER_FONT_SIZE)
     reaper.ImGui_NewLine(ctx)
     reaper.ImGui_PopFont(ctx)
     reaper.ImGui_SetNextItemWidth(ctx, PREF_WINDOW_WIDTH - 140)
@@ -3582,7 +3508,7 @@ function preferencesWindow()
 
     end
 
-    reaper.ImGui_PushFont(ctx, new_line_font, new_line_font_size)
+    reaper.ImGui_PushFont(ctx, nil, SPACER_FONT_SIZE)
     reaper.ImGui_NewLine(ctx)
     reaper.ImGui_NewLine(ctx)
     reaper.ImGui_NewLine(ctx)
@@ -3590,7 +3516,7 @@ function preferencesWindow()
     
     reaper.ImGui_Text(ctx, 'OSC Configuration')
     --reaper.ImGui_Text(ctx, 'Pre Save')
-    reaper.ImGui_PushFont(ctx, new_line_font, new_line_font_size)
+    reaper.ImGui_PushFont(ctx, nil, SPACER_FONT_SIZE)
     reaper.ImGui_NewLine(ctx)
     reaper.ImGui_PopFont(ctx)
     reaper.ImGui_SetNextItemWidth(ctx, PREF_WINDOW_WIDTH - 200)
@@ -3613,7 +3539,7 @@ function preferencesWindow()
         reaper.ShowMessageBox("Restart Snapspace for changes to take effect", "Attention", 1)
     end
 
-    reaper.ImGui_PushFont(ctx, new_line_font, new_line_font_size)
+    reaper.ImGui_PushFont(ctx, nil, SPACER_FONT_SIZE)
     reaper.ImGui_NewLine(ctx)
     reaper.ImGui_PopFont(ctx)   
 
