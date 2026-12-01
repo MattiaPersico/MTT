@@ -9,7 +9,7 @@
 
 -- Script Name and Version
 local major_version = 0
-local minor_version = 25
+local minor_version = 26
 
 local name = 'AudioGuide Interface ' .. tostring(major_version) .. '.' .. tostring(minor_version)
 -- Reaper ImGui Stuff
@@ -786,13 +786,26 @@ function GUI_BuildCorpusButton()
 end
 
 
-function GUI_MinimizeButton()
-  local spazioSinistra = reaper.ImGui_GetWindowWidth(ctx) - 89 - 72;
-  reaper.ImGui_SetCursorPosX(ctx, spazioSinistra);
+-- Width of a button with this label, at the current font and frame padding.
+local function button_w(label)
+  local pad_x = reaper.ImGui_GetStyleVar(ctx, reaper.ImGui_StyleVar_FramePadding())
+  return reaper.ImGui_CalcTextSize(ctx, label) + 2 * pad_x
+end
 
+-- X of the Preferences button: its right edge on the window's right padding,
+-- as far from the edge as the first button is from the left one.
+local function preferences_x()
+  local pad_x = reaper.ImGui_GetStyleVar(ctx, reaper.ImGui_StyleVar_WindowPadding())
+  return reaper.ImGui_GetWindowWidth(ctx) - pad_x - button_w('Preferences')
+end
+
+function GUI_MinimizeButton()
   local minimized_button_name = 'Minimize'
 
   if MINIMIZED then minimized_button_name = 'Maximize' else minimized_button_name = 'Minimize' end
+
+  local spacing_x = reaper.ImGui_GetStyleVar(ctx, reaper.ImGui_StyleVar_ItemSpacing())
+  reaper.ImGui_SetCursorPosX(ctx, preferences_x() - spacing_x - button_w(minimized_button_name))
 
   if reaper.ImGui_Button(ctx, minimized_button_name) then
     if MINIMIZED then
@@ -815,8 +828,7 @@ end
 
 
 function GUI_PreferencesButton()
-  local spazioSinistra = reaper.ImGui_GetWindowWidth(ctx) - 89;
-  reaper.ImGui_SetCursorPosX(ctx, spazioSinistra);
+  reaper.ImGui_SetCursorPosX(ctx, preferences_x())
 
   if reaper.ImGui_Button(ctx, 'Preferences') then
     preferencesWindowState = not preferencesWindowState
@@ -1283,7 +1295,6 @@ function GUI_ParameterSeparatorMacro()
   reaper.ImGui_NewLine(ctx)
   reaper.ImGui_PopFont(ctx)
   reaper.ImGui_PushFont(ctx, font_header)
-  reaper.ImGui_SetCursorPosX(ctx, 0);
 end
 
 
@@ -1335,7 +1346,7 @@ function mainWindow()
       reaper.ImGui_PopFont(ctx)
       reaper.ImGui_PushFont(ctx, font_header)
       reaper.ImGui_SameLine(ctx);
-      reaper.ImGui_SetCursorPosX(ctx, 0);
+      reaper.ImGui_SetCursorPosX(ctx, reaper.ImGui_GetStyleVar(ctx, reaper.ImGui_StyleVar_WindowPadding()));
       
       -- no third argument: p_visible = false means "do not display the header"
       if reaper.ImGui_CollapsingHeader(ctx, 'Target Sound File Parameters') then
