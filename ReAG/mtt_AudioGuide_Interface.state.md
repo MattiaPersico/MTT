@@ -1,6 +1,10 @@
 # mtt_Audioguide_Interface — where we left off
 
 updated: 2026-12-01
+- Done: 0.28 (the user's notes on 0.27, 2026-12-01).
+  - Section headers at 15, the body's size (they were 18: "font colossali").
+  - The first header, Target Sound File Parameters, starts at the parameters child's left edge like the others (0.26 had moved it to the window padding, 8 px in). The child is as wide as the content region, so the headers have the same margin left and right.
+  - Smoke run (tools/smoke.py, 30 frames): passes; it reproduces the 0.26 crash on the 0.26 file.
 - Done: 0.27.
   - Crash at start of 0.26 (reported by the user: line 1349, 'reaper.ImGui_SetCursorPosX': expected 2 arguments maximum): the header's x was `GetStyleVar(...)` passed straight as an argument, and GetStyleVar returns x and y. Now wrapped in parentheses (x only). argcheck did not flag it.
   - 0.26:  - Right margin (reported by the user on 0.25 with a screenshot: Preferences and the headers touching the right edge): Minimize and Preferences are right-aligned from their measured width and the window padding (before: fixed offsets 89 and 72 px, measured on Comic Sans); the section headers start at the content's left edge instead of x = 0, so their frame overhangs both sides by the same amount.

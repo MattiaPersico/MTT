@@ -48,6 +48,7 @@ English, impersonal third person ("the user"; never "I" or a name). A note that 
 
 ## Checks
 - `tools/check.sh [FILE…|--all]`: `luac -p` and the REAPER API argument check (argcheck of `~/.hermes/ai-docs`, override with `AI_DOCS`). No argument = the Lua files changed against HEAD. Also as Zed tasks (`.zed/tasks.json`).
+- `tools/smoke.py SCRIPT.lua [FRAMES]`: runs the script on a fake REAPER built from the corpus signatures and checks every API call's arguments at run time (a nil where a number is due, two returns passed as one argument). Run it on every script with a UI before pushing: argcheck missed the two crashes it finds.
 - `luac` here is Lua 5.5, stricter than REAPER's 5.4 (a reassigned `for` variable fails): fix it, it is one line.
 - argcheck has known false positives (a widget call that drops an output it was not given, `my_getViewport`, `RENDER_NORMALIZE*`, `fx_ident`): check the card before changing code.
 

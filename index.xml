@@ -2,7 +2,7 @@
 <index version="1" name="MTT_Scripts">
   <category name="ReAG">
     <reapack name="mtt_AudioGuide_Interface.lua" type="script" desc="AudioGuide Interface">
-      <version name="0.27" author="Mattia Persico" time="2026-12-01T20:32:36Z">
+      <version name="0.28" author="Mattia Persico" time="2026-12-01T20:49:21Z">
           <source main="main" file="mtt_AudioGuide_Interface.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/ReAG/mtt_AudioGuide_Interface.lua</source>
           <source file="mtt_global_functions.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/ReAG/mtt_global_functions.lua</source>
           <source file="mtt_audioguide_paths.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/ReAG/mtt_audioguide_paths.lua</source>
@@ -13,7 +13,7 @@
   </category>
   <category name="Snapspace">
     <reapack name="mtt_snapspace.lua" type="script" desc="Snapspace">
-      <version name="0.63" author="Mattia Persico" time="2026-12-01T20:39:06Z">
+      <version name="0.64" author="Mattia Persico" time="2026-12-01T20:49:21Z">
           <source main="main" file="mtt_snapspace.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/Snapspace/mtt_snapspace.lua</source>
           <source file="voronoi.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/Snapspace/voronoi.lua</source>
           <source file="mtt_ui.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/Lib/mtt_ui.lua</source>
@@ -55,7 +55,7 @@
   </category>
       <category name="EnvelopeStealer">
     <reapack name="mtt_envelope_stealer.lua" type="script" desc="Envelope Stealer">
-      <version name="0.26" author="Mattia Persico" time="2026-12-01T20:28:25Z">
+      <version name="0.27" author="Mattia Persico" time="2026-12-01T20:49:21Z">
           <source main="main" file="mtt_envelope_stealer.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/EnvelopeStealer/mtt_envelope_stealer.lua</source>
           <source file="mtt_ui.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/Lib/mtt_ui.lua</source>
       </version>

@@ -9,7 +9,7 @@ For information about the MIT-licensed dependency, refer to the file voronoi.lua
 
 
 local major_version = 0
-local minor_version = 63
+local minor_version = 64
 
 local name = 'Snapspace ' .. tostring(major_version) .. '.' .. tostring(minor_version)
 
@@ -192,6 +192,9 @@ slider2: 0.5 <0,1,0.0001>mtt_mc_y_pos
 -- ReaPack install of ReaImGui)
 dofile(reaper.ImGui_GetBuiltinPath() .. '/imgui.lua')('0.10')
 local ctx = reaper.ImGui_CreateContext(name)
+-- Attached: an object not used for a frame is destroyed, and full screen skips the
+-- size constraints (Snapspace crashed leaving it: "expected a valid ImGui_Function*").
+reaper.ImGui_Attach(ctx, EEL_DUMMY_FUNCTION)
 
 --[[ if OS:match('Win') then
   --
@@ -231,50 +234,75 @@ local ui = UI.new(ImGui, ctx, { font_size = FONT_SIZE,
   [ImGui.StyleVar_FramePadding] = { 4, 3 } } })
 local fullscreen = FS.new(ImGui, ctx, ui.tip)
 
--- Toolbar icons: thin line drawings in the text colour, as FMOD Sync's gear
--- (they replace the PNG icons, which did not fit the square look). Each draws
--- in an s x s box at (x, y).
+-- ICONS BEGIN
+-- Toolbar icons: line drawings on a 24 x 24 grid (the proportions of the
+-- Lucide set: camera, trash-2, link-2, settings), one stroke width for all,
+-- scaled to the s x s box at (x, y), in the colour given.
+local function icon_grid(x, y, s)
+    local k = s / 24
+    local function P(gx, gy) return x + gx * k, y + gy * k end
+    return P, k, math.max(1, 1.6 * k)
+end
+
+local function stroke_poly(dl, P, pts, col, w, closed)
+    reaper.ImGui_DrawList_PathClear(dl)
+    for _, p in ipairs(pts) do reaper.ImGui_DrawList_PathLineTo(dl, P(p[1], p[2])) end
+    reaper.ImGui_DrawList_PathStroke(dl, col, closed and reaper.ImGui_DrawFlags_Closed() or 0, w)
+end
+
 local function paint_camera(dl, x, y, s, col)
-    local x1, y1, x2, y2 = x + s * 0.14, y + s * 0.30, x + s * 0.86, y + s * 0.80
-    reaper.ImGui_DrawList_AddRect(dl, x1, y1, x2, y2, col, 0, 0, 1)
-    reaper.ImGui_DrawList_AddRect(dl, x + s * 0.36, y + s * 0.20, x + s * 0.64, y1, col, 0, 0, 1)
-    reaper.ImGui_DrawList_AddCircle(dl, x + s * 0.5, (y1 + y2) / 2, s * 0.15, col, 0, 1)
+    local P, k, w = icon_grid(x, y, s)
+    stroke_poly(dl, P, { {2, 8}, {7, 8}, {9, 5}, {15, 5}, {17, 8}, {22, 8}, {22, 19}, {2, 19} }, col, w, true)
+    local cx, cy = P(12, 13)
+    reaper.ImGui_DrawList_AddCircle(dl, cx, cy, 3.5 * k, col, 0, w)
 end
 
 local function paint_trash(dl, x, y, s, col)
-    local top = y + s * 0.28
-    reaper.ImGui_DrawList_AddLine(dl, x + s * 0.18, top, x + s * 0.82, top, col, 1)
-    reaper.ImGui_DrawList_AddRect(dl, x + s * 0.40, y + s * 0.18, x + s * 0.60, top, col, 0, 0, 1)
-    reaper.ImGui_DrawList_AddRect(dl, x + s * 0.26, top, x + s * 0.74, y + s * 0.84, col, 0, 0, 1)
-    for _, f in ipairs({ 0.42, 0.58 }) do
-        reaper.ImGui_DrawList_AddLine(dl, x + s * f, top + s * 0.14, x + s * f, y + s * 0.72, col, 1)
-    end
+    local P, k, w = icon_grid(x, y, s)
+    stroke_poly(dl, P, { {3, 6}, {21, 6} }, col, w)
+    stroke_poly(dl, P, { {8, 6}, {8, 3}, {16, 3}, {16, 6} }, col, w)
+    stroke_poly(dl, P, { {5, 6}, {6, 21}, {18, 21}, {19, 6} }, col, w)
+    stroke_poly(dl, P, { {10, 11}, {10, 17} }, col, w)
+    stroke_poly(dl, P, { {14, 11}, {14, 17} }, col, w)
 end
 
+-- Two open half-rings joined by a bar (link-2).
 local function paint_link(dl, x, y, s, col)
-    local y1, y2 = y + s * 0.38, y + s * 0.62
-    local r = (y2 - y1) / 2
-    reaper.ImGui_DrawList_AddRect(dl, x + s * 0.12, y1, x + s * 0.58, y2, col, r, 0, 1)
-    reaper.ImGui_DrawList_AddRect(dl, x + s * 0.42, y1, x + s * 0.88, y2, col, r, 0, 1)
+    local P, k, w = icon_grid(x, y, s)
+    local lx, ly = P(7, 12)
+    reaper.ImGui_DrawList_PathClear(dl)
+    reaper.ImGui_DrawList_PathLineTo(dl, P(9, 17))
+    reaper.ImGui_DrawList_PathArcTo(dl, lx, ly, 5 * k, math.pi / 2, math.pi * 3 / 2, 12)
+    reaper.ImGui_DrawList_PathLineTo(dl, P(9, 7))
+    reaper.ImGui_DrawList_PathStroke(dl, col, 0, w)
+    local rx, ry = P(17, 12)
+    reaper.ImGui_DrawList_PathClear(dl)
+    reaper.ImGui_DrawList_PathLineTo(dl, P(15, 7))
+    reaper.ImGui_DrawList_PathArcTo(dl, rx, ry, 5 * k, -math.pi / 2, math.pi / 2, 12)
+    reaper.ImGui_DrawList_PathLineTo(dl, P(15, 17))
+    reaper.ImGui_DrawList_PathStroke(dl, col, 0, w)
+    stroke_poly(dl, P, { {8, 12}, {16, 12} }, col, w)
 end
 
--- Six-tooth gear in a 1 px outline (mtt_FmodSync's icon).
+-- Eight-tooth gear with a round hole (settings).
 local function paint_gear(dl, x, y, s, col)
-    local TEETH = 6
-    local cx, cy = math.floor(x + s / 2) + 0.5, math.floor(y + s / 2) + 0.5
-    local r_out, r_in, r_hole = s * 0.27, s * 0.20, s * 0.093
+    local P, k, w = icon_grid(x, y, s)
+    local cx, cy = P(12, 12)
+    local TEETH = 8
+    local r_out, r_in = 9.5 * k, 7 * k
     local pitch = 2 * math.pi / TEETH
     reaper.ImGui_DrawList_PathClear(dl)
     for i = 0, TEETH - 1 do
         local a = i * pitch - math.pi / 2
-        for _, p in ipairs({ { a - pitch * 0.21, r_in }, { a - pitch * 0.11, r_out },
-                             { a + pitch * 0.11, r_out }, { a + pitch * 0.21, r_in } }) do
+        for _, p in ipairs({ { a - pitch * 0.30, r_in }, { a - pitch * 0.16, r_out },
+                             { a + pitch * 0.16, r_out }, { a + pitch * 0.30, r_in } }) do
             reaper.ImGui_DrawList_PathLineTo(dl, cx + math.cos(p[1]) * p[2], cy + math.sin(p[1]) * p[2])
         end
     end
-    reaper.ImGui_DrawList_PathStroke(dl, col, reaper.ImGui_DrawFlags_Closed(), 1)
-    reaper.ImGui_DrawList_AddCircle(dl, cx, cy, r_hole, col, 0, 1)
+    reaper.ImGui_DrawList_PathStroke(dl, col, reaper.ImGui_DrawFlags_Closed(), w)
+    reaper.ImGui_DrawList_AddCircle(dl, cx, cy, 3 * k, col, 0, w)
 end
+-- ICONS END
 
 local grouped_parameters = {}
 local points_list = {}

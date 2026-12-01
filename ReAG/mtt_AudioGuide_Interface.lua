@@ -9,7 +9,7 @@
 
 -- Script Name and Version
 local major_version = 0
-local minor_version = 27
+local minor_version = 28
 
 local name = 'AudioGuide Interface ' .. tostring(major_version) .. '.' .. tostring(minor_version)
 -- Reaper ImGui Stuff
@@ -64,11 +64,11 @@ local ui = UI.new(ImGui, ctx, {
   vars = { [ImGui.StyleVar_WindowPadding] = { 8, 8 }, [ImGui.StyleVar_ItemSpacing] = { 8, 4 },
   [ImGui.StyleVar_FramePadding] = { 4, 3 } } })
 
--- Fonts of this window (0.9 API: the size belongs to the font): the body at
--- the FMOD Sync size, the section headers a little larger, and a size-2 font
+-- Fonts of this window (0.9 API: the size belongs to the font): the body and
+-- the section headers at the FMOD Sync size, and a size-2 font
 -- for the thin spacer lines between sections.
 local font_body = reaper.ImGui_CreateFont('sans-serif', 15)
-local font_header = reaper.ImGui_CreateFont('sans-serif', 18)
+local font_header = reaper.ImGui_CreateFont('sans-serif', 15)
 local font_spacer = reaper.ImGui_CreateFont('sans-serif', 2)
 
 reaper.ImGui_Attach(ctx, font_body)
@@ -1337,7 +1337,7 @@ function mainWindow()
     reaper.ImGui_PopStyleColor(ctx)
     reaper.ImGui_PopFont(ctx)
 
-    if reaper.ImGui_BeginChild(ctx, '##ParametersInvisibleWindow', CURRENT_WINDOW_WIDTH - 12, CURRENT_WINDOW_HEIGHT - 90, nil, nil) then
+    if reaper.ImGui_BeginChild(ctx, '##ParametersInvisibleWindow', (reaper.ImGui_GetContentRegionAvail(ctx)), CURRENT_WINDOW_HEIGHT - 90, nil, nil) then
 
       reaper.ImGui_PushFont(ctx, font_spacer)
       reaper.ImGui_NewLine(ctx)
@@ -1346,7 +1346,7 @@ function mainWindow()
       reaper.ImGui_PopFont(ctx)
       reaper.ImGui_PushFont(ctx, font_header)
       reaper.ImGui_SameLine(ctx);
-      reaper.ImGui_SetCursorPosX(ctx, (reaper.ImGui_GetStyleVar(ctx, reaper.ImGui_StyleVar_WindowPadding()))); -- x only: GetStyleVar returns x, y
+      reaper.ImGui_SetCursorPosX(ctx, 0); -- the child has no padding: its left edge, as the other headers
       
       -- no third argument: p_visible = false means "do not display the header"
       if reaper.ImGui_CollapsingHeader(ctx, 'Target Sound File Parameters') then

@@ -12,7 +12,7 @@
 
  APPUNTI ]]
 local major_version = 0
-local minor_version = 26
+local minor_version = 27
 
 local name = "Envelope Stealer " .. tostring(major_version) .. "." .. tostring(minor_version)
 
@@ -30,6 +30,9 @@ local sizeConstraintsCallback = [=[
 ]=]
 
 local EEL_DUMMY_FUNCTION = reaper.ImGui_CreateFunctionFromEEL(sizeConstraintsCallback)
+-- Attached: an object not used for a frame is destroyed, and full screen skips the
+-- size constraints (Snapspace crashed leaving it: "expected a valid ImGui_Function*").
+reaper.ImGui_Attach(ctx, EEL_DUMMY_FUNCTION)
 
 -- Horizontal layout (asked by the user, 2026-12-01, layout A): see mainWindow.
 local MAIN_WINDOW_WIDTH = 1000
@@ -42,6 +45,7 @@ local CONTENT_HEIGHT = 420
 local PLOT_MIN_HEIGHT = 160
 local PLOT_WINDOW_HEIGHT = 230
 local RIGHT_H, LEFT_OTHER_H = 300, 70 -- measured every frame; first guesses
+local TARGET_GAP = 14 -- px between the curve and the last drop target under it
 local PLOT_INSET = 2 -- px between the frame and the highest / lowest value drawn
 
 -- The shared MTT look (Lib/mtt_ui.lua, as FMOD Sync) with ImGui's default
@@ -887,8 +891,14 @@ function plotWindow()
             local bottom_limit_y = map_db_to_pixels(envelope_bottom_limit_to_plot, plot_h, VOL_ENV_RANGE)
             local limit_color = reaper.ImGui_ColorConvertDouble4ToU32(0.4, 0.4, 0.4, 1)
 
-            reaper.ImGui_DrawList_AddLine(plot_dl, x, y + top_limit_y, x + plot_width, y + top_limit_y, limit_color, 1)
-            reaper.ImGui_DrawList_AddLine(plot_dl, x, y + bottom_limit_y, x + plot_width, y + bottom_limit_y, limit_color, 1)
+            -- a limit is drawn only where it cuts the curve: at or past either end
+            -- of the scale it would only double the frame's edge
+            if envelope_top_limit_to_plot < VOL_ENV_RANGE then
+                reaper.ImGui_DrawList_AddLine(plot_dl, x, y + top_limit_y, x + plot_width, y + top_limit_y, limit_color, 1)
+            end
+            if envelope_bottom_limit_to_plot > -150 then
+                reaper.ImGui_DrawList_AddLine(plot_dl, x, y + bottom_limit_y, x + plot_width, y + bottom_limit_y, limit_color, 1)
+            end
         end
 
         reaper.ImGui_DrawList_AddRect(
@@ -1145,6 +1155,7 @@ function mainWindow()
         end
         reaper.ImGui_EndDisabled(ctx)
 
+        reaper.ImGui_SameLine(ctx)
         -- the reference's name, a link to it (one line, also when there is none)
         if REF_ITEM ~= -1 then
             local ref_name = ""
@@ -1168,10 +1179,12 @@ function mainWindow()
                 reaper.SetMediaItemSelected(REF_ITEM, true)
             end
         else
+            reaper.ImGui_AlignTextToFramePadding(ctx)
             reaper.ImGui_TextDisabled(ctx, "No reference item")
         end
 
         plotWindow()
+        reaper.ImGui_Dummy(ctx, 0, TARGET_GAP) -- the last drop target sits apart, at the bottom
         reaper.ImGui_BeginDisabled(ctx, was_last_drop_on_item == nil or REF_ITEM == -1)
         TextLink(
             ctx,

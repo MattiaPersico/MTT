@@ -1,6 +1,10 @@
 # mtt_snapspace — where we left off
 
 updated: 2026-12-01
+- Done: 0.64 (the user's notes on 0.63, 2026-12-01).
+  - Crash leaving full screen (reported: line 659, ImGui_SetNextWindowSizeConstraints: expected a valid ImGui_Function*): the size-constraint callback (CreateFunctionFromEEL) was never attached to the context, so ReaImGui destroyed it during the frames full screen did not use it. It is attached now (ImGui_Attach, after the context exists).
+  - Icons redrawn (user: "stranissime"): camera, trash, link and gear on a common 24 x 24 grid in the proportions of the Lucide set (camera, trash-2, link-2 with two open half rings and a bar, an eight-tooth gear), one stroke width (1.6 px at 25 px). Rendered offline from the same primitives to a PNG and checked before the push.
+  - Smoke run (tools/smoke.py, 30 frames on a fake REAPER): passes; it reproduces the 0.62 crash on the 0.62 file.
 - Done: 0.63: fixes the crash of 0.62 at start (reported by the user: line 239, bad argument #6 to 'ImGui_DrawList_AddRect', number expected, got nil). A toolbar icon's colour is set only after its first frame; the old ImageButton accepted nil, the drawn icons need a colour: they get the text colour until then.
 - Done: 0.62 (the user's notes on 0.61, 2026-12-01).
   - Help text: anchored to the canvas's bottom-left corner, 9 px from the bottom as from the left, from its measured height (it sat at a fixed 125 px from the bottom, measured on Comic Sans, with too much room under it).
@@ -20,6 +24,7 @@ updated: 2026-12-01
   - The nine near-identical gesture functions (3 inputs × 3 modes) were not merged.
   - Reported in the audit, not changed: `snapspace_save` is one file per folder (from `GetProjectPath`, the recording path), so two projects in the same folder share it; `ensureController` writes the controller JSFX only when it is missing, so an updated controller never reaches users who already have one.
 - Waiting on:
+  - A REAPER look at 0.64: the four icons; enter and leave full screen twice: no error.
   - A REAPER look at 0.62: help text in the bottom-left corner with even margins; the four icons drawn, evenly spaced, same margin at both ends; full screen icon and double click on the title bar, the canvas follows, back to the old size and place.
   - A REAPER look at 0.60: main window, Preferences and Color Picker in the FMOD Sync colours and font, square corners, nothing cut in the fixed-size Preferences; the Color Picker opens and closes with its X.
   - A REAPER test of 0.59: with a default track template that has an FX, link to controller in a project without a controller track: the new track has only mtt_snapspace_controller and moving the cursor writes its X/Y.
