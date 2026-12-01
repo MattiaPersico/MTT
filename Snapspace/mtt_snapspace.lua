@@ -9,7 +9,7 @@ For information about the MIT-licensed dependency, refer to the file voronoi.lua
 
 
 local major_version = 0
-local minor_version = 58
+local minor_version = 59
 
 local name = 'Snapspace ' .. tostring(major_version) .. '.' .. tostring(minor_version)
 
@@ -3694,15 +3694,18 @@ function getControlTrack()
         end
     end
 
-    reaper.InsertTrackAtIndex(reaper.CountTracks(0), 0)
+    -- false: no default FX or envelopes. With `0` (true in Lua) a default track
+    -- template's FX came first in the chain, and index 0 below pointed at it.
+    reaper.InsertTrackAtIndex(reaper.CountTracks(0), false)
     local new_track = reaper.GetTrack(0, reaper.CountTracks(0) - 1)
 
     local trackName = "mtt_snapspace_controller"
     reaper.GetSetMediaTrackInfo_String(new_track, "P_NAME", trackName, true)
 
-    reaper.TrackFX_AddByName(new_track, 'mtt_snapspace_controller', false, 1)
+    -- the position AddByName reports, not an assumed 0
+    local fx_index = reaper.TrackFX_AddByName(new_track, 'mtt_snapspace_controller', false, 1)
 
-    return new_track, 0
+    return new_track, fx_index
 
 end
 
@@ -3855,34 +3858,6 @@ function getTrackByGUID(proj, guid)
             return reaper.GetTrack(proj,i)
         end
     end
-end
-
-function printProjectSnapshotOnFile()
-
-    local string_to_print = ''
-
-    local file, err = io.open('/Users/mattiapersico/Desktop/debug.txt', "w")
-    if not file then
-        print("Impossibile aprire il file: " .. err)
-        return false
-    end
-    file:write(string_to_print)
-    file:close()
-
-end
-
-function printSnapIndexListOnFile()
-
-    local string_to_print = ''
-
-    local file, err = io.open('/Users/mattiapersico/Desktop/debugSnapList.txt', "w")
-    if not file then
-        print("Impossibile aprire il file: " .. err)
-        return false
-    end
-    file:write(string_to_print)
-    file:close()
-
 end
 
 if initMS() then
