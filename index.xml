@@ -87,7 +87,7 @@
       </version>
     </reapack>
             <reapack name="mtt_Link selected tracks FX parameters.lua" type="script" desc="Link selected tracks FX parameters">
-      <version name="1.4" author="Mattia Persico" time="2026-12-01T14:56:36Z">
+      <version name="1.5" author="Mattia Persico" time="2026-12-01T19:49:25Z">
           <source main="main" file="mtt_Link selected tracks FX parameters.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/Misc/mtt_Link%20selected%20tracks%20FX%20parameters.lua</source>
       </version>
     </reapack>
