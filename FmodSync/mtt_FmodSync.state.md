@@ -1,10 +1,11 @@
 # mtt_FmodSync — where we left off
 
-updated: 2026-12-01
+updated: 2026-12-02
 - Done:
   - 0.4 (repo audit, 2026-12-01): the look comes from Lib/mtt_ui.lua, the shared MTT style extracted from this script (palette, theme colours when docked, square corners, fonts 15/13, paddings, accent button, align_right, button_width, tooltip); the copy in this file is gone. Nothing on screen is meant to change. The footer's smaller text pushes only a size (the current face), as before with the same font. index.xml ships Lib/mtt_ui.lua with the package. Syntax and argcheck: same findings as before (known false positives).
 - Not done:
   - Presets (per user, export/import), sync preview (including files only in FMOD: delete or ignore), log, a Sync button without rendering.
+- Confirmed by the user on 2026-12-02: "si son uguale pare (look unchanged after the move to Lib/mtt_ui.lua)".
 - Waiting on:
   - A REAPER look at 0.4, floating and docked (Mini): identical to 0.3, footer included.
   - A test in REAPER of Loop (2nd pass + fix) and of the panel without Rate and 2nd pass.

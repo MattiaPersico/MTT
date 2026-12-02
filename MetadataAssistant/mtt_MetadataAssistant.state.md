@@ -1,6 +1,6 @@
 # mtt_MetadataAssistant — where we left off
 
-updated: 2026-12-01
+updated: 2026-12-02
 - Done:
   - 0.32 (repo audit): palette, square corners, font, paddings, accent button, button_width and align_right come from Lib/mtt_ui.lua, the shared MTT style (the same values this script had); its own copy is gone, the tooltip stays its own (wraps at 28 font sizes). Nothing on screen is meant to change. index.xml ships Lib/mtt_ui.lua with the package. Syntax and argcheck: same findings as before.
   - 0.31 (repo audit): `fields.ucs_synonyms` no longer reassigns its `for` variable, which Lua 5.5 refuses at load time (REAPER runs 5.4, so nothing changes today). Checked in Lua: " door , gate,, portal " with limit 2 gives door|gate; no entry gives an empty list.
@@ -9,6 +9,7 @@ updated: 2026-12-01
   - The user reported that hover over a field plus click, to paste the copied value, "non funziona piu". The code of that preview (draw_fields' paste argument, draw_multi_result, paste_hover) is unchanged since 0.22 and nothing in it looks broken by 0.23 or 0.24, so no cause was found and nothing was changed there. It exists only with several items selected (with one item a hover would turn every field into a read-only preview, so it is not offered; Paste all is the one-item way).
   - Delete this card has no place in the UI any more (it was only in Technical details); not moved anywhere, waiting for the user to say where.
   - No artwork thumbnail in Settings.
+- Confirmed by the user on 2026-12-02: "si son uguale pare (look unchanged after the move to Lib/mtt_ui.lua)".
 - Waiting on:
   - A REAPER look at 0.32: identical to 0.31 (main window, Overview, Library, Settings).
   - In REAPER with 0.29: open the UCS Tagger project, launch Metadata Assistant: the console says how many cards were imported and items linked; the Overview lists them, the timeline outlines them, selecting one opens its card on Metadata or Review; Library shows the project's Library / SourceID from the cards. Save, close and reopen the project, launch again: no console message, cards still there. A copied item that was never opened under UCS Tagger must get its own card on selection.
