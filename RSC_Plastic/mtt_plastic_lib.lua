@@ -389,6 +389,14 @@ function M.removeMissingTracked(dir)
   for line in (out .. '\n'):gmatch('(.-)\n') do
     if line:match('%d[%d,]*%s+%a+%s%s') then
       local p = line:match('.*%s%s+(%S.-)%s*$')
+      -- "Moved locally ... <from> -> <to>": cm paired a deleted file with a
+      -- new one (also in another project's folder, outside this check-in) and
+      -- the check-in then fails on the source ("The changed ... is not on
+      -- disk"). The source is what has to be marked removed: only the path
+      -- left of " -> " (before, the whole "<from> -> <to>" was taken as one
+      -- path and the remove did nothing).
+      local from = p and p:match('^(.-)%s+%->%s+.+$')
+      if from then p = from end
       if p and p ~= '' then
         p = M.trim(p)
         if not M.fileExists(abspath(p)) then

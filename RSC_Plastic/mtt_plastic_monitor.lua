@@ -24,7 +24,7 @@
 --   viola   : progetto nuovo, da importare al check-in
 
 local major_version = 1
-local minor_version = 7
+local minor_version = 8
 
 local script_dir = debug.getinfo(1, 'S').source:match('@(.*)[/\\]')
 local LIB = dofile(script_dir .. '/mtt_plastic_lib.lua')

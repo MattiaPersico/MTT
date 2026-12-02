@@ -42,7 +42,7 @@
   </category>
   <category name="RSC_Plastic">
     <reapack name="mtt_plastic_monitor.lua" type="script" desc="RSC Plastic - Plastic SCM Integration for REAPER">
-      <version name="1.7" author="Mattia Persico" time="2026-12-01T19:44:47Z">
+      <version name="1.8" author="Mattia Persico" time="2026-12-02T09:22:05Z">
           <source main="main" file="mtt_plastic_monitor.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/RSC_Plastic/mtt_plastic_monitor.lua</source>
           <source file="mtt_plastic_lib.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/RSC_Plastic/mtt_plastic_lib.lua</source>
           <source file="mtt_ui.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/Lib/mtt_ui.lua</source>
