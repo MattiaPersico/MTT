@@ -1,21 +1,19 @@
 # mtt_Audioguide_Interface — where we left off
 
-updated: 2026-12-01
-- Done: 0.28 (the user's notes on 0.27, 2026-12-01).
-  - Section headers at 15, the body's size (they were 18: "font colossali").
-  - The first header, Target Sound File Parameters, starts at the parameters child's left edge like the others (0.26 had moved it to the window padding, 8 px in). The child is as wide as the content region, so the headers have the same margin left and right.
-  - Smoke run (tools/smoke.py, 30 frames): passes; it reproduces the 0.26 crash on the 0.26 file.
-- Done: 0.27.
-  - Crash at start of 0.26 (reported by the user: line 1349, 'reaper.ImGui_SetCursorPosX': expected 2 arguments maximum): the header's x was `GetStyleVar(...)` passed straight as an argument, and GetStyleVar returns x and y. Now wrapped in parentheses (x only). argcheck did not flag it.
-  - 0.26:  - Right margin (reported by the user on 0.25 with a screenshot: Preferences and the headers touching the right edge): Minimize and Preferences are right-aligned from their measured width and the window padding (before: fixed offsets 89 and 72 px, measured on Comic Sans); the section headers start at the content's left edge instead of x = 0, so their frame overhangs both sides by the same amount.
-  - 0.25:  - Fix of the shared look: the window gets ImGui's default spacing back (window padding 8 x 8, item spacing 8 x 4, frame padding 4 x 3) as overrides of Lib/mtt_ui.lua: its layout was computed with it, and the shared paddings pushed the content against the right and bottom edges (reported by the user on Snapspace 0.60 with a screenshot: canvas touching the edges, toolbar icons oddly spaced).
-  - Earlier the same day: 0.24, the shared MTT look (Lib/mtt_ui.lua, as FMOD Sync; approved by the user on the Randomiser, 2026-12-01). Comic Sans (an absolute macOS path) is replaced by sans-serif 15 for the body and 18 for the section headers, the grey palette and rounded corners by the shared ones; the reaper.ImGui_* calls stay on the 0.9 shim, now loaded from ReaImGui's builtin path, with a ReaImGui check at start. The style is now popped also when the main window is not visible (before, the pops sat inside `if mw_visible` and a hidden window left 24 colours, 6 variables and the font pushed). index.xml ships Lib/mtt_ui.lua with the package. Syntax and argcheck: no new findings.
-  - 0.23 (same day): Target Sound File Parameters header shown, cancelled path dialogs, JS and SWS guards, Lua 5.5 loop variable.
-- Not done (reported in the audit, not asked):
-  - `magf.normalizeMediaItem` (no caller) unselects items while iterating the selection by index, so it skips every other one.
-  - `updatePythonPath` writes the user's Python path into `mtt_audioguide_paths.lua`, a file ReaPack ships: an update can overwrite it.
-  - The full manual review of ReAG is still to do.
+updated: 2026-12-02
+- Done: 0.29, the user's picks 1, 2, 3, 7, 10 and 11 of the usability proposal (2026-12-01: "1,2,3,7,10,11 mi interessano molto").
+  - 1. Parameters remembered: every parameter (table S) and the search passes are saved in the ExtState (section MTT_AudioGuide_Interface, key params) when a run starts and when the script closes, and read back at start. "Reset Parameters" in Preferences puts back the defaults.
+  - 2. Errors and Cancel: segmentation and concatenation run as background jobs (magf.startJob) with their output in a log, their exit code and their pid in /tmp/reag_jobs. A failure stops the run and shows the last 15 lines of AudioGuide's output (also later with "Show log"); a status line says what is running, with Cancel (kills the processes). Before, `cmd && echo done > signal &` left the spinner turning for ever.
+  - 3. Corpus cache: the <file>.txt segmentations are no longer deleted (Build Corpus and exit used to delete them); <file>.reag beside them records the parameters and the file's mtime and size, and a file with the same ones is not segmented again. A file played by several items is segmented once.
+  - 7. Quick Match: with a track whose name contains "corpus", its items are the corpus and the selected items elsewhere the targets; otherwise the first selected item is the target and the other selected items the corpus. Match Target now matches every selected item, one after the other. Each import is one undo point.
+  - 10. Target portion: AudioGuide segments the whole target file even with tsf(start, end) (its 1.8 source reads the whole file's power column), so a target item that plays part of its source, a playrate other than 1 or a format other than wav/aiff is written by an audio accessor to /tmp/reag_targets (24-bit PCM, at most 2 channels, name hashed from source, stamp, offset, length and rate so a second run reuses it), and the result is no longer offset by the take's start offset. Targets can now be any audio format; the corpus stays wav/aiff (AudioGuide reads those files).
+  - 11. At most one segmentation per CPU core at a time (sysctl hw.ncpu); before, one process per item, all at once.
+  - Removing a search pass also removes its descriptors (they stayed in the matrix and came back with the next added pass).
+  - index.xml ships mtt_audioguide_tooltips.lua: the script requires it and the package did not list it.
+  - Checked in the cloud: luac -p on the three files; the job runner (exit code, log, cancel), the wav writer and the parameter save/load run in plain Lua 5.4 with stubs. tools/check.sh and tools/smoke.py: see the pull request.
+- Not done:
+  - The other proposals (4 corpus kept in the project, 5 presets, 6 simple/advanced mode, 8 new take per run, 9 import AudioGuide's tracks instead of the REAPER CLI render): the user wants to understand them first; examples given in the thread on 2026-12-02.
+  - From the audit, not asked: `magf.normalizeMediaItem` (no caller) skips every other selected item; `updatePythonPath` writes into `mtt_audioguide_paths.lua`, which a ReaPack update can overwrite.
 - Waiting on:
-  - A REAPER look at 0.26: same margin left and right for the buttons row and the headers; Minimize / Maximize keeps its place next to Preferences.
-  - A REAPER look at 0.24: main window, minimized window and Preferences in the FMOD Sync colours and font, square corners, nothing cut in the fixed-size windows.
-  - The user's check in REAPER (0.23) that the "Target Sound File Parameters" section now shows and opens, and that cancelling "Set Environment Path" shows no error.
+  - The user's test of 0.29 in REAPER: Quick Match both ways, Match Target on several items, Cancel, an error (e.g. a corpus file that AudioGuide cannot read), a target item trimmed inside its file, parameters still there after a restart. Not yet checked: that the take audio accessor's time starts at the item's start (the code reads from GetAudioAccessorStartTime), and that the trimmed result lines up with its target.
+  - REAPER looks at 0.24-0.28 (the shared look, the margins, the Target Sound File Parameters header, cancelling "Set Environment Path"): no word from the user yet.
