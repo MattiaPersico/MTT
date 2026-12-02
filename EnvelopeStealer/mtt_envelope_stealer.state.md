@@ -1,6 +1,6 @@
 # mtt_envelope_stealer — where we left off
 
-updated: 2026-12-01
+updated: 2026-12-02
 - Done: 0.27 (the user's notes on 0.26, 2026-12-01).
   - The reference's name is on the line of Set Reference Item, right of the button ("No reference item" greyed when there is none).
   - Last Drop Target sits apart from the curve, 14 px under it, its lines ending where the parameters column ends.
@@ -13,7 +13,7 @@ updated: 2026-12-01
   - Syntax and argcheck: same findings as before. Not seen on screen.
   - Earlier the same day: 0.25 and 0.24 layouts (replaced), 0.23 shared look, 0.22 undo fixes.
 - Not done: nothing else asked.
+- Confirmed by the user on 2026-12-02: "Stealer é ok, puoi procedere" (the 0.27 layout).
 - Waiting on:
-  - A REAPER look at 0.27: name right of the button; Last Drop Target at the bottom with room above it; with the limits at -150 / 90 no line along the frame; drag the top limit down: its line appears.
   - A REAPER test of the 0.22 undo changes: drag a slider with auto update on and a take as the last drop target, let go, Ctrl+Z once: the envelope must return to its state before the drag, with one undo entry for the whole drag. Same with a track envelope target. Drop on an item with no Volume envelope, Ctrl+Z once: the envelope must disappear.
   - The 0.20 and 0.21 checks (drop creates and applies Volume on the target take only, single- and multiple-take items), still without a REAPER run.
