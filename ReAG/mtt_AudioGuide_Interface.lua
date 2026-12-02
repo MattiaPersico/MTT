@@ -9,7 +9,7 @@
 
 -- Script Name and Version
 local major_version = 0
-local minor_version = 29
+local minor_version = 30
 
 local name = 'AudioGuide Interface ' .. tostring(major_version) .. '.' .. tostring(minor_version)
 -- Reaper ImGui Stuff
@@ -596,49 +596,6 @@ function onMatchTargetPressed()
   start_run(nil, items)
 end
 
--- Tracks whose name contains "corpus" (any case).
-local function corpus_tracks()
-  local tracks = {}
-  for i = 0, reaper.CountTracks(0) - 1 do
-    local track = reaper.GetTrack(0, i)
-    local _, track_name = reaper.GetTrackName(track)
-    if track_name:lower():find('corpus', 1, true) then tracks[track] = true end
-  end
-  return tracks
-end
-
--- Quick Match: corpus and targets from the selection, in one click. With a
--- track named "Corpus", all its items are the corpus and the selected items
--- on other tracks are the targets; without one, the first selected item is
--- the target and the other selected items are the corpus. The segmentation
--- cache makes a second click with the same corpus start matching at once.
-function onQuickMatchPressed()
-  if not areAGandPythonSet() then return end
-  local sel = selected_items()
-  local ctracks = corpus_tracks()
-  local corpus, targets = {}, {}
-  if next(ctracks) then
-    for track in pairs(ctracks) do
-      for i = 0, reaper.CountTrackMediaItems(track) - 1 do corpus[#corpus + 1] = reaper.GetTrackMediaItem(track, i) end
-    end
-    for _, item in ipairs(sel) do
-      if not ctracks[reaper.GetMediaItem_Track(item)] then targets[#targets + 1] = item end
-    end
-  else
-    targets[1] = sel[1]
-    for i = 2, #sel do corpus[#corpus + 1] = sel[i] end
-  end
-  if #targets == 0 or #corpus == 0 then
-    reaper.ShowMessageBox('Quick Match needs a target and a corpus. Either:\n\n'
-      .. '- select the target and the corpus items: the first selected item (top track, earliest) is the target, the others the corpus;\n'
-      .. '- or put the corpus on a track whose name contains "Corpus" and select the targets.', 'AudioGuide', 0)
-    return
-  end
-  if not check_corpus_items(corpus) or not check_targets(targets) then return end
-  start_run(corpus, targets)
-end
-
-
 function initReAG()
 
   magf.initJobs()
@@ -954,18 +911,6 @@ local function tooltip(text)
   if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled() |  reaper.ImGui_HoveredFlags_DelayNormal() | reaper.ImGui_HoveredFlags_NoSharedDelay())then
     reaper.ImGui_SetTooltip(ctx, text)
   end
-end
-
-
-function GUI_QuickMatchButton()
-  reaper.ImGui_BeginDisabled(ctx, CONCATENATION_IN_PROGRESS or SEGMENTATION_IN_PROGRESS)
-
-  if reaper.ImGui_Button(ctx, 'Quick Match') then
-    onQuickMatchPressed()
-  end
-
-  reaper.ImGui_EndDisabled(ctx)
-  tooltip(magtooltips.QUICK_MATCH_BUTTON)
 end
 
 
@@ -1557,10 +1502,6 @@ function mainWindow()
   reaper.ImGui_PushFont(ctx, font_body)
 
   reaper.ImGui_SetCursorPosX(ctx, 8)
-
-  GUI_QuickMatchButton()
-
-  reaper.ImGui_SameLine(ctx)
 
   GUI_MatchTargetButton()
 

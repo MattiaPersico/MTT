@@ -2,8 +2,6 @@ local magtooltips = {}
 
 magtooltips.MATCH_TARGET_BUTTON = 'Starts AudioGuide concatenation with each selected item as target,\none after the other, using the corpus already built.'
 
-magtooltips.QUICK_MATCH_BUTTON = 'Builds the corpus and matches in one click, from the selection:\n- with a track whose name contains "Corpus": its items are the corpus,\n  the selected items on other tracks are the targets;\n- otherwise: the first selected item (top track, earliest) is the target,\n  the other selected items are the corpus.\nFiles already segmented with the same parameters are not segmented again.'
-
 magtooltips.CANCEL_BUTTON = 'Stops the running segmentation or concatenation.'
 
 magtooltips.SHOW_LOG_BUTTON = 'Shows the last lines AudioGuide printed before the error.'
