@@ -1,5 +1,5 @@
 desc:mtt_TimbreLink
-// Version: 0.12.0 - experimental spectral matching for sound design.
+// Version: 0.12.1 - experimental spectral matching for sound design.
 // Private named shared memory; no audio routing or external dependencies.
 tags: equalizer spectral sound-design
 options:gmem=mtt_TimbreLink_v2
@@ -49,6 +49,7 @@ out_pin:Right
 
 import network.jsfx-inc
 import spectral.jsfx-inc
+import mtt_ui_style.jsfx-inc
 import interface.jsfx-inc
 
 @init

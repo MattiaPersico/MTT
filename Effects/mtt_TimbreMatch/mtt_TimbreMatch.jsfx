@@ -1,5 +1,5 @@
 desc:mtt_TimbreMatch
-// Version: 0.2.1 - minimum-phase offline spectral match with optional attack/body split.
+// Version: 0.2.2 - minimum-phase offline spectral match with optional attack/body split.
 tags: equalizer spectral offline
 options:gmem=mtt_TimbreMatch_v2
 options:maxmem=1048576
@@ -7,6 +7,7 @@ slider1:100<0,100,0.1>Match (%)
 slider2:0<-48,12,0.1>Output trim (dB)
 slider3:0<0,31,1>-Transfer slot
 slider4:0<0,16777215,1>-Profile token
+import mtt_ui_style.jsfx-inc
 in_pin:Left
 in_pin:Right
 out_pin:Left
@@ -254,37 +255,80 @@ valid_state ? (
 reading_state ? curve_dirty=1;
 
 @gfx 660 250
-gfx_clear=1512211;
-gfx_setfont(1,"Arial",18);
-gfx_set(0.85,0.9,0.95); gfx_x=16; gfx_y=14;
-gfx_drawstr("mtt_TimbreMatch");
-gfx_setfont(1,"Arial",13); gfx_x=16; gfx_y=40;
-profile_n>=1024 ? (
-  attack_ms>0 ? (
-    sprintf(#status,"Attack + body (hold %.0f ms) | FFT %d | %.0f Hz | latency %.1f ms",attack_ms,profile_n,profile_sr,1000*pdc_delay/srate);
-  ) : (
-    sprintf(#status,"Static curve | FFT %d | %.0f Hz | latency %.1f ms",profile_n,profile_sr,1000*pdc_delay/srate);
+// The companion action's window (mtt_FmodSync look, lib/ui/mtt_ui_style): 16/14 padding, a
+// framed plot with the action's frequency grid and labels, curves 1.5 px, the attack/body
+// legend at the top right, and a status footer (dot + text, 12 points). The plot shows the
+// correction (dB, 0 in the middle, +-24 dB over its height; larger values clip at the edge).
+gfx_ext_retina=1;
+ui_s=max(1,gfx_ext_retina);
+gfx_clear=ui_clear_of(C_BG);
+ui_px=16*ui_s; ui_py=14*ui_s; ui_pw=gfx_w-32*ui_s; ui_foot=26*ui_s; ui_ph=gfx_h-ui_py-14*ui_s-ui_foot;
+ui_col(C_FRAME,1); gfx_rect(ui_px,ui_py,ui_pw,ui_ph);
+// Frequency grid (50 Hz - 10 kHz) with labels at the bottom, as the action.
+ui_fmax=profile_n>=1024 ? min(20000,profile_sr/2) : 20000;
+ui_setfont(2,12,ui_s);
+ui_k=0;
+loop(8,
+  ui_f=ui_k==0?50:ui_k==1?100:ui_k==2?200:ui_k==3?500:ui_k==4?1000:ui_k==5?2000:ui_k==6?5000:10000;
+  ui_f<ui_fmax ? (
+    ui_x=floor(ui_px+(ui_pw-1)*log(ui_f/20)/log(ui_fmax/20));
+    ui_col(C_SEP,0.5); gfx_rect(ui_x,ui_py,max(1,floor(ui_s)),ui_ph-18*ui_s);
+    ui_col(C_DIM,1); gfx_x=ui_x+3*ui_s; gfx_y=ui_py+ui_ph-17*ui_s;
+    ui_f>=1000 ? sprintf(#ui_hz,"%dk",ui_f/1000) : sprintf(#ui_hz,"%d",ui_f); gfx_drawstr(#ui_hz);
   );
-) : strcpy(#status,"No profile - use the companion Lua action to analyze and apply.");
-gfx_drawstr(#status);
-gfx_set(0.3,0.34,0.38); gfx_line(16,145,gfx_w-16,145);
+  ui_k+=1;
+);
+// dB grid: 0 in the middle of the curve area, lines every 12 dB.
+ui_top=ui_py+8*ui_s; ui_bot=ui_py+ui_ph-22*ui_s; ui_mid=(ui_top+ui_bot)/2; ui_dbpx=(ui_bot-ui_top)/48;
+ui_k=-2;
+loop(5,
+  ui_y=floor(ui_mid-ui_k*12*ui_dbpx);
+  ui_col(C_SEP,ui_k==0?1:0.5); gfx_rect(ui_px,ui_y,ui_pw,max(1,floor(ui_s)));
+  ui_k!=0 ? (ui_col(C_DIM,1); gfx_x=ui_px+4*ui_s; gfx_y=ui_y-(ui_k>0?0:13*ui_s); sprintf(#ui_db,"%+d dB",ui_k*12); gfx_drawstr(#ui_db););
+  ui_k+=1;
+);
+// Curves: body (or the static curve) then attack, each 1.5 points thick.
 ui_pass=attack_ms>0 && profile_n>=1024 ? 2 : 1;
-loop(ui_pass,
+profile_n>=1024 ? loop(ui_pass,
   ui_prof=ui_pass==2 ? PROF_A : PROF_B;
-  ui_i=0; ui_lastx=16; ui_lasty=145;
-  loop(max(1,gfx_w-32),
-    ui_f=20*(1000^(ui_i/max(1,gfx_w-33)));
-    ui_x=min(max(0,profile_n/2),ui_f*profile_n/max(1,profile_sr));
+  ui_pass==2 ? ui_col(C_ACCENT,1) : ui_col(attack_ms>0 ? C_BODY : C_ACCENT,1);
+  ui_i=0; ui_n=max(2,floor(ui_pw));
+  loop(ui_n,
+    ui_f=20*(ui_fmax/20)^(ui_i/(ui_n-1));
+    ui_x=min(profile_n/2,ui_f*profile_n/max(1,profile_sr));
     ui_a=floor(ui_x); ui_b=min(profile_n/2,ui_a+1);
-    ui_db=profile_n>=1024 && ui_f<=profile_sr/2 ? (ui_prof[ui_a]+(ui_prof[ui_b]-ui_prof[ui_a])*(ui_x-ui_a))*slider1/100 : 0;
-    ui_y=145-ui_db*1.6;
-    ui_pass==2 ? gfx_set(0.95,0.55,0.35) : gfx_set(0.3,0.85,0.73);
-    gfx_line(ui_lastx,ui_lasty,16+ui_i,ui_y);
-    ui_lastx=16+ui_i; ui_lasty=ui_y; ui_i+=1;
+    ui_db=(ui_prof[ui_a]+(ui_prof[ui_b]-ui_prof[ui_a])*(ui_x-ui_a))*slider1/100;
+    ui_y=min(ui_bot,max(ui_top,ui_mid-ui_db*ui_dbpx));
+    ui_i>0 ? (
+      gfx_line(ui_px+ui_i-1,ui_ly,ui_px+ui_i,ui_y,1);
+      ui_s>1.5 ? gfx_line(ui_px+ui_i-1,ui_ly+1,ui_px+ui_i,ui_y+1,1);
+    );
+    ui_ly=ui_y; ui_i+=1;
   );
   ui_pass-=1;
 );
-gfx_set(0.7,0.75,0.8); gfx_x=16; gfx_y=gfx_h-24;
-attack_ms>0 && profile_n>=1024 ?
-  gfx_drawstr("20 Hz              Body (green) / attack (orange) correction              20 kHz") :
-  gfx_drawstr("20 Hz                         Correction curve                         20 kHz");
+// Legend, as the action's split spectrum.
+attack_ms>0 && profile_n>=1024 ? (
+  ui_lx=ui_px+ui_pw-130*ui_s; ui_ly=ui_py+15*ui_s;
+  ui_col(C_ACCENT,1); gfx_rect(ui_lx,ui_ly-ui_s,14*ui_s,2*ui_s);
+  ui_col(C_DIM,1); gfx_x=ui_lx+20*ui_s; gfx_y=ui_py+8*ui_s; gfx_drawstr("attack");
+  ui_col(C_BODY,1); gfx_rect(ui_lx+70*ui_s,ui_ly-ui_s,14*ui_s,2*ui_s);
+  ui_col(C_DIM,1); gfx_x=ui_lx+90*ui_s; gfx_y=ui_py+8*ui_s; gfx_drawstr("body");
+);
+profile_n<1024 ? (
+  ui_setfont(1,UI_FONT_SIZE,ui_s); ui_col(C_DIM,1);
+  gfx_measurestr("No correction yet",ui_tw,ui_th);
+  gfx_x=ui_px+(ui_pw-ui_tw)/2; gfx_y=ui_py+(ui_ph-ui_th)/2; gfx_drawstr("No correction yet");
+);
+// Footer: status dot and text (12 points), as the action's status line.
+ui_setfont(2,12,ui_s);
+profile_n>=1024 ? (
+  attack_ms>0 ?
+    sprintf(#status,"Attack + body (hold %.0f ms)  |  FFT %d  |  %.0f Hz  |  latency %.1f ms",attack_ms,profile_n,profile_sr,1000*pdc_delay/srate) :
+    sprintf(#status,"Static curve  |  FFT %d  |  %.0f Hz  |  latency %.1f ms",profile_n,profile_sr,1000*pdc_delay/srate);
+  ui_c=C_OK;
+) : (strcpy(#status,"No profile: use the mtt_TimbreMatch action to analyze and apply."); ui_c=C_DIM;);
+gfx_measurestr(#status,ui_tw,ui_th);
+ui_fy=gfx_h-14*ui_s-ui_foot/2;
+ui_col(ui_c,1); gfx_circle(ui_px+4*ui_s,ui_fy,3*ui_s,1,1);
+gfx_x=ui_px+14*ui_s; gfx_y=ui_fy-ui_th/2; gfx_drawstr(#status);

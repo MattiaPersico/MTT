@@ -6,21 +6,9 @@
 gfx_ext_retina = 1;
 UI_DB = 72;  // dB shown below the graph's top, as the offline plot (grid every 24 dB)
 
-// Palette (0xRRGGBB): the offline window's ImGui colours.
-C_BG = 0x191A1B; C_FRAME = 0x2D3031; C_FRAME_HOV = 0x373B3C; C_FRAME_ACT = 0x3C4142;
-C_TEXT = 0xECEEEB; C_DIM = 0xA6AAA8; C_SEP = 0x464A49;
-C_BUTTON = 0x303435; C_BUTTON_HOV = 0x414948; C_BUTTON_ACT = 0x4D5956;
-C_ACCENT = 0xE89B3C; C_ACCENT_ACT = 0xF0B462; C_SEL = 0x9A6322; C_SEL_HOV = 0xAE7229;
-C_BODY = 0x8FB8C8; C_WARN = 0xE6B43C; C_ERR = 0xFF6464;
+// Palette, ui_col and ui_mix: lib/ui/mtt_ui_style.jsfx-inc (the mtt_FmodSync look).
 // Data: the guide is the reference (accent, as the offline reference curve); the
-// follower's own spectrum and its correction use the offline's second curve colour.
-
-function ui_col(c,a) ( gfx_set(((c>>16)&255)/255,((c>>8)&255)/255,(c&255)/255,a); );
-// Opaque mix of two palette colours (t = 0: c1, t = 1: c2), for pre-blended fills.
-function ui_mix(c1,c2,t) (
-  gfx_set((((c1>>16)&255)*(1-t)+((c2>>16)&255)*t)/255,
-    (((c1>>8)&255)*(1-t)+((c2>>8)&255)*t)/255,((c1&255)*(1-t)+(c2&255)*t)/255,1);
-);
+// follower's own spectrum and its correction use the offline's second curve colour (C_BODY).
 
 // Lines scale with the display: 1 px at 1x, 2 px on Retina. Curves are 1.5 px as in
 // the offline plot (2 px at 1x, 3 px on Retina).
@@ -31,8 +19,8 @@ function ui_line(x1,y1,x2,y2,n) local(k) (
   k = 0; loop(n, gfx_line(x1,y1+k-(n-1)/2,x2,y2+k-(n-1)/2,1); k += 1;);
 );
 
-function ui_font() ( gfx_setfont(1,"Arial",13*ui_s); );
-function ui_font_small() ( gfx_setfont(2,"Arial",11*ui_s); );
+function ui_font() ( ui_setfont(1,UI_FONT_SIZE,ui_s); );
+function ui_font_small() ( ui_setfont(2,UI_FONT_SMALL,ui_s); );
 function ui_text(x,y,text,c) ( ui_col(c,1); gfx_x = x; gfx_y = y; gfx_drawstr(text); );
 function ui_text_right(x,y,text,c) ( gfx_measurestr(text,ui_tw,ui_th); ui_text(x-ui_tw,y,text,c); );
 function ui_inside(x,y,w,h) (
