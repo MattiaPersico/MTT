@@ -9,7 +9,7 @@ For information about the MIT-licensed dependency, refer to the file voronoi.lua
 
 
 local major_version = 0
-local minor_version = 64
+local minor_version = 65
 
 local name = 'Snapspace ' .. tostring(major_version) .. '.' .. tostring(minor_version)
 
@@ -235,13 +235,14 @@ local ui = UI.new(ImGui, ctx, { font_size = FONT_SIZE,
 local fullscreen = FS.new(ImGui, ctx, ui.tip)
 
 -- ICONS BEGIN
+local ICON_SCALE = 0.8 -- drawn size of the camera, trash and link icons in their box
 -- Toolbar icons: line drawings on a 24 x 24 grid (the proportions of the
--- Lucide set: camera, trash-2, link-2, settings), one stroke width for all,
+-- Lucide set: camera, trash-2, link-2), one stroke width for all (1 px, as the gear),
 -- scaled to the s x s box at (x, y), in the colour given.
 local function icon_grid(x, y, s)
     local k = s / 24
     local function P(gx, gy) return x + gx * k, y + gy * k end
-    return P, k, math.max(1, 1.6 * k)
+    return P, k, 1 -- 1 px, as FMOD Sync's gear
 end
 
 local function stroke_poly(dl, P, pts, col, w, closed)
@@ -284,23 +285,23 @@ local function paint_link(dl, x, y, s, col)
     stroke_poly(dl, P, { {8, 12}, {16, 12} }, col, w)
 end
 
--- Eight-tooth gear with a round hole (settings).
-local function paint_gear(dl, x, y, s, col)
-    local P, k, w = icon_grid(x, y, s)
-    local cx, cy = P(12, 12)
-    local TEETH = 8
-    local r_out, r_in = 9.5 * k, 7 * k
+-- Six-tooth gear in a 1 px outline: mtt_FmodSync's paint_gear, same proportions
+-- (the user's choice, 2026-12-02: "il cog stessa forma di FMODSync").
+local function paint_gear(dl, x, y, h, col)
+    local TEETH = 6
+    local cx, cy = math.floor(x + h / 2) + 0.5, math.floor(y + h / 2) + 0.5
+    local r_out, r_in, r_hole = h * 0.27, h * 0.20, h * 0.093
     local pitch = 2 * math.pi / TEETH
     reaper.ImGui_DrawList_PathClear(dl)
     for i = 0, TEETH - 1 do
         local a = i * pitch - math.pi / 2
-        for _, p in ipairs({ { a - pitch * 0.30, r_in }, { a - pitch * 0.16, r_out },
-                             { a + pitch * 0.16, r_out }, { a + pitch * 0.30, r_in } }) do
+        for _, p in ipairs({ { a - pitch * 0.21, r_in }, { a - pitch * 0.11, r_out },
+                             { a + pitch * 0.11, r_out }, { a + pitch * 0.21, r_in } }) do
             reaper.ImGui_DrawList_PathLineTo(dl, cx + math.cos(p[1]) * p[2], cy + math.sin(p[1]) * p[2])
         end
     end
-    reaper.ImGui_DrawList_PathStroke(dl, col, reaper.ImGui_DrawFlags_Closed(), w)
-    reaper.ImGui_DrawList_AddCircle(dl, cx, cy, 3 * k, col, 0, w)
+    reaper.ImGui_DrawList_PathStroke(dl, col, reaper.ImGui_DrawFlags_Closed(), 1)
+    reaper.ImGui_DrawList_AddCircle(dl, cx, cy, r_hole, col, 0, 1)
 end
 -- ICONS END
 
@@ -2626,7 +2627,10 @@ function drawIconButton(name, paint, width, height, color)
         reaper.ImGui_DrawList_AddRectFilled(dl, x, y, x + w, y + h, reaper.ImGui_GetColor(ctx,
             reaper.ImGui_IsItemActive(ctx) and reaper.ImGui_Col_ButtonActive() or reaper.ImGui_Col_ButtonHovered()))
     end
+    -- the drawn icon a little smaller than the button's box (2026-12-02); the gear
+    -- keeps the whole box: FMOD Sync's proportions are already small
     local size = math.min(width, height)
+    if paint ~= paint_gear then size = math.floor(size * ICON_SCALE + 0.5) end
     -- the *_icon_color of a button is set only after its first frame (hover
     -- state): until then, the text colour
     color = color or reaper.ImGui_GetColor(ctx, reaper.ImGui_Col_Text())
