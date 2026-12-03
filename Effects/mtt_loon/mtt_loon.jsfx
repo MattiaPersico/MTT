@@ -1,8 +1,9 @@
 desc:MTT Loon
-// Version: 0.36 - Loon. Asymmetric two-mass vocal folds (Ishizaka-Flanagan 1972; left/right
+// Version: 0.37 - Loon. Asymmetric two-mass vocal folds (Ishizaka-Flanagan 1972; left/right
 // asymmetry after Steinecke-Herzel 1995) coupled to a five-section Kelly-Lochbaum
 // tract with an optional five-branch side-cavity junction, an optional second fold
-// pair (voice 2, coupled to the first) and an air-sac supply drained by the glottal flow.
+// pair (voice 2, coupled to the first), an air-sac supply drained by the glottal flow and an
+// optional reed loop at the glottis (an active, nonlinear end after JED's Kyma reed patches).
 // No oscillator or wavetable makes the sound: pitch emerges from the folds and their
 // interaction with the tract. Optional tremor and insert effects alter that motion
 // and the radiated sound. Not an anatomical simulation.
@@ -103,7 +104,7 @@ slider52:0<0,3,0.001>-Air sac load
 slider53:0.15<0.02,1,0.001>-Air sac damping
 slider54:0<0,1,0.001>-Voice 2 level
 slider55:7<-24,24,0.01>-Voice 2 interval (semitones)
-slider56:25<1,80,0.01:log>-Tremor rate (Hz)
+slider56:25<1,3000,0.01:log>-Pulse rate (Hz)
 slider57:0<0,6,0.001>-Tremor pitch depth (semitones)
 slider58:0.3<0,1,0.001>-Tremor irregularity
 slider59:0<0,1,0.001>-Tremor pressure depth
@@ -115,7 +116,7 @@ slider63:0<0,1,0.001>-Compression
 // Interface preference (not an undo step)
 slider64:1<0,1,1{Off,On}>-Hover preview
 // Mouth (MOUTH tab): a jaw that opens with the call, and lip radiation from the mouth size
-slider65:0<0,1,0.001>-Jaw depth
+slider65:0<0,2,0.001>-Mouth (Jaw depth until 2026-11-15)
 slider66:0<0,8,0.001>-Mouth radius (cm, 0 = fixed radiation)
 slider67:80<5,500,0.1:log>-Jaw time (ms)
 slider68:0.5<0,1,0.001>-Legacy jaw follows Y (read once when loading pre-0.25 states)
@@ -160,7 +161,9 @@ slider98:0<0,16777214,1>-MTT Tablet Consumer Tick
 // X and Y can leave the pad mappings out; eight maps send X, Y or pressure (Z) to any
 // parameter over a range of its fader travel ("from" -> "to", either way round), through a
 // curve (exponent 4^curve: positive = fine control at the light end).
-slider99:0<0,1,1{Off,On}>-Unused (was: pen uses the pad mappings, 0.21-0.23)
+// 2026-11-15: slider 99 (unused since 0.24, was "pen uses the pad mappings", 0.21-0.23) is the
+// side-cavity junction: 0 between areas 1 and 2, 1 between 2 and 3 (default, as before), 2, 3.
+slider99:1<0,3,1{Areas 1-2,Areas 2-3,Areas 3-4,Areas 4-5}>-Side cavity junction
 slider100:1<0,1,0.001>-Pen pressure to air
 slider101:0<-1,1,0.001>-Pen pressure curve
 slider102:1<0,2,1{X,Y,Z}>-Legacy pen map 1 axis
@@ -228,7 +231,8 @@ slider160:1<-1,1,0.001>-Branch 4 pan
 slider161:-1<-1,1,0.001>-Branch 5 pan
 // Performance links of 0.25 (16 slots: axis, parameter, from, to, curve). Since 0.26 the links
 // live in the effect's state (@serialize, one per parameter, no limit); these sliders are only
-// read once, to bring a 0.25 project's links over.
+// read once, to bring a 0.25 project's links over. Since 2026-11-15 slots 15 and 16 (sliders
+// 232-241) hold new parameters: a 0.25 state brings over its first 14 links only.
 slider162:1<0,2,1{X,Y,Z}>-Legacy link 1 axis
 slider163:6<0,249,1>-Legacy link 1 parameter
 slider164:-0.062216<-1,1,0.000001>-Legacy link 1 from
@@ -299,29 +303,47 @@ slider228:0<0,249,1>-Legacy link 14 parameter
 slider229:-0.150000<-1,1,0.000001>-Legacy link 14 from
 slider230:0.150000<-1,1,0.000001>-Legacy link 14 to
 slider231:0<-1,1,0.001>-Legacy link 14 curve
-slider232:1<0,2,1{X,Y,Z}>-Legacy link 15 axis
-slider233:0<0,249,1>-Legacy link 15 parameter
-slider234:-0.150000<-1,1,0.000001>-Legacy link 15 from
-slider235:0.150000<-1,1,0.000001>-Legacy link 15 to
-slider236:0<-1,1,0.001>-Legacy link 15 curve
-slider237:1<0,2,1{X,Y,Z}>-Legacy link 16 axis
-slider238:0<0,249,1>-Legacy link 16 parameter
-slider239:-0.150000<-1,1,0.000001>-Legacy link 16 from
-slider240:0.150000<-1,1,0.000001>-Legacy link 16 to
-slider241:0<-1,1,0.001>-Legacy link 16 curve
+// 2026-11-15 (state marker 4018; older states load these at their defaults): modulators (MOD tab),
+// junction skew (THROAT), buzz (PULSE), output filter (OUT), puff (THROAT). At the defaults
+// the engine is as before.
+slider232:0<0,1,0.001>-Lip rounding
+slider233:0<0,1,0.001>-Wall softness
+slider234:0<0,1,0.001>-Nasal (velum opening)
+slider235:1<0.25,4,0.001:log>-Nose length
+slider236:0<0,1,0.001>-Junction skew
+slider237:0.5<0,1,0.001>-Articulation (position along the mouth path)
+slider238:0<0,7,1{off,u-a-u,m-i-a-u,m-a,i-a-u,a-o-u,n-a-ng,u-i}>-Mouth path
+slider239:20000<40,20000,1:log>-Filter cutoff (Hz, 20000 = off)
+slider240:0<0,1,0.001>-Filter resonance
+slider241:0<0,1,0.001>-Puff
 // The axis that carries the air drive: Z (pen pressure; with the mouse it falls back to Y), Y or X.
 slider242:0<0,2,1{Z,Y,X}>-Pressure axis
 // Bumped by the interface on every link edit, so REAPER sees the change (dirty project, undo point).
 slider243:0<0,9999,1>-Links edit counter
 
 slider244:0<0,9999,1>-FX edit counter
-// Random voice locks, one bit per page id (see locked() in @gfx). Default 640: PULSE and
-// THROAT locked, the sections Random voice left alone before the locks (2026-10-22).
-slider245:640<0,1023,1>-Random voice locks
+// Random voice locks, one bit per page id (see locked() in @gfx). Default 0: nothing locked.
+// PULSE was locked by default from 2026-10-21 and THROAT from 2026-10-22; THROAT unlocked on
+// 2026-11-15 (the reed loop), PULSE later the same day (Buzz; pitch tremor made rare in
+// Random voice). Saved states keep their own locks.
+slider245:0<0,1023,1>-Random voice locks
 
 // Optional Input Bridge trackpad capability and live source; not sound parameters.
 slider246:1<0,1,1>-MTT Input Trackpad
 slider247:0<0,1,1>-MTT Input Source
+
+// 2026-11-12: losses per length (TRACT) and the output tail (OUT). Both at 0: the engine as before.
+slider248:0<0,1,0.001>-Losses per length (0 = per section)
+slider249:0<0,5000,1>-Output tail (ms, 0 = closes with Release)
+
+// 2026-11-14: reed loop (THROAT), after JED's Kyma reed patches. Reed at 0: the engine as before.
+// Reed feedback and Reed closing act only with Reed above 0.
+slider250:0<0,1,0.001>-Reed loop (0 = off)
+slider251:-2<-5,5,0.001>-Reed feedback
+slider252:1<0.1,4,0.001:log>-Reed closing
+slider253:0<0,1,0.001>-Unused (Buzz shape in a test version, 2026-11-15)
+slider254:0<0,1,0.001>-Filter follows pressure
+slider255:200<20,1000,1:log>-Puff time (ms)
 
 @init
 // HiDPI drawing (see @gfx): REAPER then reports the pixel scale in gfx_ext_retina.
@@ -332,15 +354,18 @@ notes=0; velocities=128; held=256;
 ar=512; wr=528; wl=544; lpr=560; lpl=576; br=592; blp=608; btap=640;
 ratios=624; ratios[0]=0.37; ratios[1]=0.61; ratios[2]=1; ratios[3]=1.37; ratios[4]=1.91;
 queue=1024; rings=16384; branches=rings+81920;
+// Nose (2026-11-15): two sections (velum port, nasal cavity), 4096 samples each way.
+nose=270000;
 scope_a=300000; scope_o=302048; defs=304100;
 // Recorded pad gesture: (time s, x, y, z) points, REC_W values each; take = buffer being
 // recorded. z = pen pressure (air drive multiplier); 1 for mouse takes and old (4011) states.
 recbuf=310000; takebuf=1800000; REC_MAX=20000; REC_W=4;
-// Undo snapshots: UNDO_S values per step, 100 steps each: sliders 5-242 at 0-255 (64 and 72 are
-// preferences, 88-98 the tablet transport, 162-241 legacy), links at 256-1255,
-// FX at 1280-1531 and the Curve Volume curves at 1536-4265 (0.32; the buffers moved to the
-// upper memory to make room).
-UNDO_S=4266; undo_buf=10900000; redo_buf=11400000;
+// Undo snapshots: UNDO_S values per step, 100 steps each: sliders 5-242 and 248-255 at 0-255 (64 and 72 are
+// preferences, 88-98 the tablet transport, 162-231 legacy), links at 256-1255,
+// FX at 1280-1531, the Curve Volume curves at 1536-4265 (0.32; the buffers moved to the
+// upper memory to make room) and the LFO links' depth and speed responses and irregularity, packed, at 4266-4515
+// (2026-11-15; 100 x 4516 still ends below the next buffer).
+UNDO_S=4516; undo_buf=10900000; redo_buf=11400000;
 // Rack settings: 42 slots x 6 values; independent DSP state for 45 mono lanes.
 fx_cfg=480000; fx_st=482000; fx_on=484000; fx_buf=2400000;
 // 0.32: Curve Volume curves (42 slots x 65: 64 values and a marker; 64 values of scratch after
@@ -356,12 +381,14 @@ conv_init(9170000,8,160,300,0); fx_validate();
 // Fader laws, shared by the interface and the pad routes (u = fader position 0..1):
 // 0 linear, 1 log, 2 output (first tenth -inf..-70 dB, then linear in dB to 0),
 // 3 log with the low end spread out (log range ^1.8), 4 whistle pitch (first 3 % = tube,
-// then like 3), 5 cubic (fine control near the bottom).
+// then like 3), 5 cubic (fine control near the bottom), 6 stepped (linear, whole numbers:
+// menus such as Junction).
 function f_u2v(u,lo,hi,lg) (
   lg==2 ? (u<=.001 ? lo : u<.1 ? lo+(u/.1)*(-70-lo) : -70+70*(u-.1)/.9) :
   lg==3 ? lo*(hi/lo)^(u^1.8) :
   lg==4 ? (u<.03 ? 0 : lo*(hi/lo)^(((u-.03)/.97)^1.8)) :
   lg==5 ? lo+(hi-lo)*u*u*u :
+  lg==6 ? floor(lo+(hi-lo)*u+.5) :
   lg ? lo*(hi/lo)^u : lo+(hi-lo)*u;
 );
 function f_v2u(v,lo,hi,lg) (
@@ -369,6 +396,7 @@ function f_v2u(v,lo,hi,lg) (
     lg==3 ? (v<=lo ? 0 : (log(v/lo)/log(hi/lo))^(1/1.8)) :
     lg==4 ? (v<5 ? 0 : .03+.97*(log(max(v,lo)/lo)/log(hi/lo))^(1/1.8)) :
     lg==5 ? (v<=lo ? 0 : ((v-lo)/(hi-lo))^(1/3)) :
+    lg==6 ? (v-lo)/(hi-lo) :
     lg ? (v<=lo ? 0 : log(v/lo)/log(hi/lo)) : (v-lo)/(hi-lo)));
 );
 // Per parameter id: fader range and law (for links); pv = the values the engine uses (the
@@ -410,7 +438,7 @@ settgt(52,0,3,0);
 settgt(53,0.02,1,0);
 settgt(54,0,1,0);
 settgt(55,-24,24,0);
-settgt(56,1,80,1);
+settgt(56,1,3000,1);
 settgt(57,0,6,0);
 settgt(58,0,1,0);
 settgt(59,0,1,0);
@@ -418,7 +446,7 @@ settgt(60,0,1,0);
 settgt(61,0,1,0);
 settgt(62,0,1,0);
 settgt(63,0,1,0);
-settgt(65,0,1,0);
+settgt(65,0,2,0);
 settgt(66,0,8,0);
 settgt(67,5,500,1);
 settgt(69,0.05,1,0);
@@ -430,8 +458,17 @@ settgt(100,0,1,0);
 settgt(101,-1,1,0);
 i=26; loop(5, settgt(i,.1,8,1); i+=1;);
 i=142; loop(5, settgt(i,.25,4,1); settgt(i+5,.25,4,1); settgt(i+10,0,2,0); settgt(i+15,-1,1,0); i+=1;);
+// 2026-11-15 parameters (ranges for links, dice and the interface).
+settgt(99,0,3,6); settgt(232,0,1,0); settgt(233,0,1,0); settgt(234,0,1,0); settgt(235,.25,4,1);
+settgt(236,0,1,0); settgt(237,0,1,0); settgt(238,0,7,6); settgt(239,40,20000,1); settgt(240,0,1,0);
+settgt(241,0,1,0); settgt(253,0,1,0); settgt(254,0,1,0); settgt(255,20,1000,1);
 // Section length weights (target, smoothed); 1 each for equal sections. Branch radiation weights.
 sec_tw=462500; sec_w=462510; br_wl=462520; br_wr=462530; i=0; loop(5, sec_tw[i]=sec_w[i]=1; i+=1;);
+// Losses per length (slider 248): per-section loss and wall coefficient, per-branch reflection
+// and lowpass coefficient, refreshed every LL_N samples from the smoothed lengths.
+sec_ls=462540; sec_wc=462550; br_rf=462560; br_c=462570; LL_N=32;
+// Per-sample targets of the five section areas, computed once before the oversampled loop.
+ar_t=462580;
 j=0; loop(250, pv[j]=slider(j); j+=1;);
 function pen_shape(a,c) (c==0 ? a : max(0,a)^(4^c););
 // Performance links, one per parameter id (kept in the effect's state, see @serialize):
@@ -441,10 +478,20 @@ function pen_shape(a,c) (c==0 ? a : max(0,a)^(4^c););
 // value = f_u2v(fader + from + (to - from) * axis^(4^curve)).
 // lk_list = the linked ids, lk_u = their fader positions (rebuilt each block, audio side).
 lk_a=464000; lk_lo=464256; lk_hi=464512; lk_c=464768; lk_list=465024; lk_u=465280; lk_ser=465600;
+// Pressure LFO links (axis 3, 2026-11-15): one phase per target; lk_c is the top rate (at full
+// air; 0.25 x 4000^((c+1)/2) Hz, 0.25-1000 Hz); lk_d and lk_e how depth and speed follow the air:
+// shape s in -1..1 (x^(4^s): below 0 logarithmic, above 0 exponential), plus 4 when inverted;
+// lk_g its irregularity (0-1): each half cycle gets its own speed (2^lk_rf) and depth (1-lk_ra).
+lk_ph=467600; lk_d=467900; lk_e=468200; lk_g=468500; lk_rf=468800; lk_ra=469100;
+function lfo_hz(c) (.25*4000^((c+1)/2););
+function lfo_cof(hz) (2*log(hz/.25)/log(4000)-1;);
+lfo_c6=lfo_cof(6);
 function lk_put(id,ax,lo,hi,c) (
   id>0 && id<250 ? (lk_a[id]=ax+1; lk_lo[id]=max(-1,min(1,lo)); lk_hi[id]=max(-1,min(1,hi)); lk_c[id]=max(-1,min(1,c)););
 );
-function lk_clear() local(i) (i=0; loop(250, lk_a[i]=0; lk_lo[i]=-.15; lk_hi[i]=.15; lk_c[i]=0; i+=1;););
+function lk_clear() local(i) (i=0; loop(250, lk_a[i]=0; lk_lo[i]=-.15; lk_hi[i]=.15; lk_c[i]=0; lk_d[i]=lk_e[i]=lk_g[i]=lk_rf[i]=lk_ra[i]=0; i+=1;););
+// An LFO response: x (the air, 0-1) through shape and inversion v (see lk_d).
+function lfo_resp(x,v) local(f) (f=v>2; v=f ? v-4 : v; x=x^(4^v); f ? 1-x : x;);
 // Defaults (a new instance): Y pitch +-0.6 oct, X length +-0.7 oct, X morphs of the five areas
 // (vowel to vowel), jaw opening with Y.
 function lk_defaults() (
@@ -455,22 +502,89 @@ function lk_defaults() (
   lk_put(86,1,-.5,0,0);
 );
 lk_ready!=1 ? (lk_defaults(); lk_ready=1;);
+// Mouth shapes (MOUTH, 2026-11-15): log area factors for the five sections (glottis to lips),
+// each with mean 0, so the mouth reshapes the creature's own areas without changing their
+// overall size. Corners of the Open x Tongue square: closed-back ("u"), closed-front ("i"),
+// open-back ("a"), open-front ("ae"). Fitted with a chain-matrix tube model with soft walls
+// (17 cm: first formant 290-810 Hz with Open, second 1250-1950 Hz with Tongue).
+mo_t=467100;
+mo_t[0]=.6250; mo_t[1]=.3373; mo_t[2]=-1.4545; mo_t[3]=.3373; mo_t[4]=.1550;
+mo_t[5]=.8927; mo_t[6]=1.0751; mo_t[7]=-.3112; mo_t[8]=-1.6330; mo_t[9]=-.0236;
+mo_t[10]=-.7249; mo_t[11]=-1.2357; mo_t[12]=.1914; mo_t[13]=.8846; mo_t[14]=.8846;
+mo_t[15]=-1.4944; mo_t[16]=.1151; mo_t[17]=.3382; mo_t[18]=.1151; mo_t[19]=.9260;
+// Mouth paths (Mouth path, slider 238; Articulation, slider 237 moves along it): ordered mouth
+// positions, each (Open, Tongue, Lip rounding, Nasal). art_s = first key of path p, art_n = keys.
+// m (lips shut, nose open), n (tongue up, nose), ng (back, nose), i, a, o, u.
+art_k=467400; art_s=467380; art_n=467390;
+function art_key(j,o,t,r,n) (art_k[j*4]=o; art_k[j*4+1]=t; art_k[j*4+2]=r; art_k[j*4+3]=n;);
+function art_path(p,a,n) (art_s[p]=a*4; art_n[p]=n;);
+// u a u | m i a u | m a | i a u | a o u | n a ng | u i
+art_key(0,.15,-1,1,0); art_key(1,1,0,0,0); art_key(2,.15,-1,1,0);
+art_key(3,0,0,.4,1); art_key(4,.3,1,0,0); art_key(5,1,0,0,0); art_key(6,.15,-1,1,0);
+art_key(7,0,0,.4,1); art_key(8,1,0,0,0);
+art_key(9,.3,1,0,0); art_key(10,1,0,0,0); art_key(11,.15,-1,1,0);
+art_key(12,1,0,0,0); art_key(13,.6,-.6,.6,0); art_key(14,.15,-1,1,0);
+art_key(15,.15,.6,0,1); art_key(16,1,0,0,0); art_key(17,.05,-.6,.2,1);
+art_key(18,.15,-1,1,0); art_key(19,.3,1,0,0);
+art_path(1,0,3); art_path(2,3,4); art_path(3,7,2); art_path(4,9,3); art_path(5,12,3); art_path(6,15,3); art_path(7,18,2);
+// Soft walls (Wall softness, slider 233): per junction j (0-3) the wall velocity, displacement,
+// coupling and implicit denominator.
+wl_v=467200; wl_x=467210; wl_k=467220; wl_dn=467230; wl_sa=467240;
+// Parameters added on 2026-11-15 (sliders 99, 236-241, 253-255): states saved before (marker up
+// to 4017) carried other values in some of them (slider 99 unused, 236-241 the 0.25 link slots),
+// so they are set to their defaults when such a state loads.
+function new_params_defaults() (
+  slider99=1; slider236=0; slider237=120;
+  slider238=0; slider239=20000; slider240=0; slider241=0; slider253=0; slider254=0; slider255=200;
+  sliderchange(slider99); sliderchange(slider236); sliderchange(slider237); sliderchange(slider238);
+  sliderchange(slider239); sliderchange(slider240); sliderchange(slider241); sliderchange(slider253);
+  sliderchange(slider254); sliderchange(slider255);
+);
 // Script hook (used by the offline tests): lk_hk_id = parameter id + 1, lk_hk_ax = axis
-// (-1 removes), lk_hk_lo/hi/c; served here and at the next block.
+// (-1 removes), lk_hk_lo/hi/c (and lk_hk_d/e/g for an LFO link); served here and at the next block.
 function lk_hook() (
-  lk_hk_id>0 ? (lk_hk_ax<0 ? lk_a[floor(lk_hk_id-1)]=0 : lk_put(floor(lk_hk_id-1),lk_hk_ax,lk_hk_lo,lk_hk_hi,lk_hk_c); lk_hk_id=0;);
+  lk_hk_id>0 ? (lk_hk_ax<0 ? lk_a[floor(lk_hk_id-1)]=0 : lk_put(floor(lk_hk_id-1),lk_hk_ax,lk_hk_lo,lk_hk_hi,lk_hk_c);
+    lk_hk_ax==3 ? (lk_d[floor(lk_hk_id-1)]=lk_hk_d; lk_e[floor(lk_hk_id-1)]=lk_hk_e; lk_g[floor(lk_hk_id-1)]=lk_hk_g;); lk_hk_id=0;);
 );
 lk_hook();
 function apply_links() local(k,t,a,ax) (
   k=0; loop(lk_n,
-    t=lk_list[k]; ax=lk_a[t]; a=ax<1.5 ? sx : ax<2.5 ? sy : pen_on ? pn_z : -1;
-    a>=0 ? pv[t]=f_u2v(min(1,max(0,lk_u[k]+lk_lo[t]+(lk_hi[t]-lk_lo[t])*pen_shape(a,lk_c[t]))),tlo[t],thi[t],tlg[t]);
+    t=lk_list[k]; ax=lk_a[t];
+    ax<3.5 ? (
+      a=ax<1.5 ? sx : ax<2.5 ? sy : pen_on ? pn_z : -1;
+      a>=0 ? pv[t]=f_u2v(min(1,max(0,lk_u[k]+lk_lo[t]+(lk_hi[t]-lk_lo[t])*pen_shape(a,lk_c[t]))),tlo[t],thi[t],tlg[t]);
+    ) : (
+      // Pressure LFO: centred on the fader's own value; its depth and its speed follow the air.
+      a=.5+.5*lfo_resp(lfo_air,lk_d[t])*(1-lk_ra[t])*sin(2*$pi*lk_ph[t]);
+      pv[t]=f_u2v(min(1,max(0,lk_u[k]+lk_lo[t]+(lk_hi[t]-lk_lo[t])*a)),tlo[t],thi[t],tlg[t]);
+    );
     k+=1;
   );
 );
+// Coefficients of linkable parameters that used to be set once per block (several read the
+// slider itself, so a link never reached them: Wall lowpass, Side cavity lowpass, Pressure
+// noise cutoff, the throat filter, Motion time; fixed 2026-11-15). Called in @block and, while one
+// of them is linked (lk_bc), every sample after the links are applied.
+function blk_coefs() (
+  wall_c=1-exp(-2*$pi*pv[37]/ir);
+  mouth_c=1-exp(-2*$pi*pv[39]/ir);
+  jaw_ca=1-exp(-1/(max(5,pv[67])*.001*srate)); jaw_cr=1-exp(-1/(max(5,pv[67])*.0015*srate));
+  cavity_c=1-exp(-2*$pi*pv[44]/ir);
+  noise_c=1-exp(-2*$pi*pv[16]/ir);
+  loss=exp(-pv[36]/5);
+  sac_wdt=2*$pi*pv[51]/ir;
+  trem_nc=1-exp(-2*$pi*max(.5,pv[56]*.35)/ir);
+  // One-pole lowpassed uniform noise has variance c/(2-c)/3: rescale to unit deviation.
+  trem_ns=sqrt(3*(2-trem_nc)/trem_nc); noise_ns=sqrt(3*(2-noise_c)/noise_c);
+  v2_ratio=2^(pv[55]/12);
+  // TPT state-variable lowpass for the throat pickup, outside the acoustic loop.
+  bg=tan($pi*min(pv[46],ir*.1)/ir); bk=1/pv[47];
+  ba=1/(1+bg*(bg+bk)); bb=bg*ba; bc=bg*bb;
+);
 function links_block() local(t) (
-  lk_n=0; t=5;
-  loop(245, lk_a[t]>0 && thi[t]!=tlo[t] ? (lk_list[lk_n]=t; lk_u[lk_n]=f_v2u(slider(t),tlo[t],thi[t],tlg[t]); lk_n+=1;); t+=1;);
+  lk_n=0; t=5; lk_lfo=0; lk_bc=0;
+  loop(245, lk_a[t]>0 && thi[t]!=tlo[t] ? (lk_list[lk_n]=t; lk_u[lk_n]=f_v2u(slider(t),tlo[t],thi[t],tlg[t]); lk_n+=1; lk_a[t]>3.5 ? lk_lfo=1;
+    t==16 || t==36 || t==37 || t==39 || t==44 || t==46 || t==47 || t==51 || t==55 || t==56 || t==67 ? lk_bc=1;); t+=1;);
 );
 // States saved before 0.25 (serialize marker 4011/4012) used fixed pad mappings, routes and
 // pen maps; they become links: Y pitch, X length, X shape x morphs, jaw follows Y, Y break,
@@ -488,10 +602,10 @@ function migrate_links() local(k,m,t,u,b) (
     u=f_v2u(slider(t),tlo[t],thi[t],tlg[t]); lnk_add(t,slider(b),slider(b+2)-u,slider(b+3)-u,slider(b+4)););
     k+=1;);
 );
-// 0.25 states (marker 4013): the 16 link slots of sliders 162-241.
+// 0.25 states (marker 4013): the link slots of sliders 162-231 (slots 15-16 hold new parameters).
 function migrate_slots() local(k,b,t) (
   lk_clear();
-  k=0; loop(16, b=162+5*k; t=floor(slider(b+1)); lnk_add(t,floor(slider(b)+.5),slider(b+2),slider(b+3),slider(b+4)); k+=1;);
+  k=0; loop(14, b=162+5*k; t=floor(slider(b+1)); lnk_add(t,floor(slider(b)+.5),slider(b+2),slider(b+3),slider(b+4)); k+=1;);
 );
 pn_x=pn_y=.5; pn_z=0;
 // Take history for UNDO/REDO: every committed take is kept in an arena, so undo can
@@ -582,9 +696,10 @@ function reset_sound() local(fx_reset_i) (
   memset(rings,0,245760); memset(wr,0,96); memset(scope_a,0,4096);
   pos=0; bpos=0; spos=0;
   v1.fold_reset(.001); v2.fold_reset(.0013); glottal_area=0;
-  sac_d=sac_q=sac_e=0; trem_ph=trem_n1=trem_n2=0; trem2_ph=1.7; trem2_n1=trem2_n2=0;
+  sac_d=sac_q=sac_e=0; trem_ph=trem_n1=trem_n2=0; trem2_ph=.27; trem2_n1=trem2_n2=0;
   mouth_lp=0; rad_prev=rad_y=0; srad_prev=srad_y=dcs_in=dcs_out=0; sa1=sa2=sa3=sa4=0; comp_env=0; bho=bhe=0; u=u_prev=0; pressure=0; gate_env=0; jaw_o=0; wh_x=wh_y=0; aa1=aa2=aa3=aa4=0;
   body1=body2=0; dc_in=dc_out=0; noise_lp=0;
+  out_env=0; ll_cnt=0;
 );
 function all_off() (
   memset(notes,0,384); selected=-1; sustain=0;
@@ -611,6 +726,14 @@ sx=slider2; sy=slider3; plen=slider25; sfreq=slider6;
 rest=slider7; asym=slider8; coupling=slider9; mech_damp=slider11; hardening=slider12;
 cdamp=slider13; flen=slider14; mouth_reflect=slider38; body_mix=slider45;
 branch_amt=slider41; branch_len=slider42; branch_reflect=slider43; gain=slider49<=-119.9 ? 0 : 10^(slider49/20);
+// Reed loop (sliders 250-252): smoothed values start at the sliders.
+rd_a=slider250; rd_f=slider251; rd_c=slider252;
+// Junction skew's extra wave is soft-limited to sk_lk times the breath (lung), so the energy it
+// adds comes from the air: no air, no gain; little air, a small whistle (2026-11-15).
+sk_lk=.1;
+// Wall softness at 1 takes wl_brk of each round trip in the side cavities (they are flesh too).
+lfo_nc=1-exp(-2*$pi*.7/srate); lfo_ns=sqrt(3*(2-lfo_nc)/lfo_nc);
+wl_brk=.3; wl_skg=.04; ns_g=.4; ns_af=.2; ns_nj=2;
 smooth=1-exp(-1/(.008*ir));
 i=0; loop(5, ar[i]=slider(26+i); i+=1;);
 last_mode=slider1; last_play=play_state;
@@ -762,24 +885,28 @@ while(midirecv(offset,msg1,msg23)) (
     ) : all_off();
   );
 );
-gesture_c=1-exp(-1/(max(1,slider22)*.001*ir));
-pen_c=1-exp(-1/(max(1,slider22)*.001*srate));
-attack_c=1-exp(-1/(max(1,slider23)*.001*ir));
-release_c=1-exp(-1/(max(5,slider24)*.001*ir));
-wall_c=1-exp(-2*$pi*slider37/ir);
-mouth_c=1-exp(-2*$pi*pv[39]/ir);
-jaw_ca=1-exp(-1/(max(5,slider67)*.001*srate)); jaw_cr=1-exp(-1/(max(5,slider67)*.0015*srate));
-cavity_c=1-exp(-2*$pi*slider44/ir);
-noise_c=1-exp(-2*$pi*slider16/ir);
-loss=exp(-pv[36]/5);
-sac_wdt=2*$pi*pv[51]/ir;
-trem_nc=1-exp(-2*$pi*max(.5,pv[56]*.35)/srate);
-// One-pole lowpassed uniform noise has variance c/(2-c)/3: rescale to unit deviation.
-trem_ns=sqrt(3*(2-trem_nc)/trem_nc); noise_ns=sqrt(3*(2-noise_c)/noise_c);
-v2_ratio=2^(pv[55]/12);
-// TPT state-variable lowpass for the throat pickup, outside the acoustic loop.
-bg=tan($pi*min(slider46,ir*.1)/ir); bk=1/slider47;
-ba=1/(1+bg*(bg+bk)); bb=bg*ba; bc=bg*bb;
+gesture_c=1-exp(-1/(max(1,pv[22])*.001*ir));
+pen_c=1-exp(-1/(max(1,pv[22])*.001*srate));
+attack_c=1-exp(-1/(max(1,pv[23])*.001*ir));
+release_c=1-exp(-1/(max(5,pv[24])*.001*ir));
+// Output tail (slider 249): the output gate's own release, used when longer than Release.
+tail_on=slider249>max(5,pv[24]);
+tail_c=1-exp(-1/(max(5,slider249)*.001*ir));
+// Reed loop (slider 250, 0 = off: the reed code is not used; it stays on while fading out).
+rd_on=slider250>0 || rd_a>0;
+// 2026-11-15 additions; each path runs only when in use, so the defaults leave the engine as before.
+// Puff (THROAT): a gust of air and a hiss at the start of each call, decaying over Puff time.
+puff_on=pv[241]>0 || lk_a[241]>0 || puff_e>.00001;
+puff_dk=exp(-1/(max(20,slider255)*.001*ir)); puff_hc=1-exp(-2*$pi*min(3000,ir*.2)/ir); puff_hn=sqrt(3*(2-puff_hc)/puff_hc);
+// Junction skew (THROAT): the returning wave at each junction partly uses the coefficient of
+// the junction two places towards the glottis (non-physical: the tube gains or loses energy).
+sk_on=pv[236]>0 || lk_a[236]>0;
+// Side-cavity junction (slider 99): it replaces boundary cj, between areas cj+1 and cj+2.
+cj=max(0,min(3,floor(slider99+.5)));
+// Output filter (OUT): off with the cutoff at 20 kHz and no pressure follow.
+flt_on=slider239<19999.5 || slider254>0 || lk_a[239]>0;
+flt_sc=1-exp(-1/(.005*srate));
+blk_coefs();
 
 @sample
 while(qread<qcount && queue[qread*4]<=samplepos) (
@@ -793,74 +920,102 @@ pen_on ? (
   pn_rx=loop_drive ? loop_x : tb_x; pn_ry=loop_drive ? loop_y : tb_y; pn_rz=loop_drive ? loop_z : tb_c ? tb_p : 0;
   pn_x+=pen_c*(pn_rx-pn_x); pn_y+=pen_c*(pn_ry-pn_y); pn_z+=pen_c*(pn_rz-pn_z);
 );
-apply_links();
+// Pressure LFO (links on axis 3, 2026-11-15): its depth and its speed follow the air drive (the
+// pressure as a share of Pressure, so the pen or the pad's pressure axis) through each link's
+// own curves (lk_d, lk_e: logarithmic to exponential, optionally inverted): by default still
+// with no air, full depth and the top rate at full air (the speed never below 10% of it), with
+// a slow drift (+-10%) so it never ticks like a machine. Phases run freely.
+lk_lfo ? (
+  lfo_air=min(1,max(0,pressure/max(.05,pv[5])));
+  lfo_n1+=lfo_nc*((rand(2)-1)-lfo_n1);
+  k=0; loop(lk_n, t=lk_list[k];
+    lk_a[t]>3.5 ? (
+      lfo_p=lk_ph[t]; lk_ph[t]+=lfo_hz(lk_c[t])*(.1+.9*lfo_resp(lfo_air,lk_e[t]))*(1+.1*lfo_ns*lfo_n1)*2^lk_rf[t]/srate;
+      // Irregular: at each zero crossing the next half cycle draws its own speed (up to 1.5
+      // octaves either way) and depth (down to 15%); the wave stays continuous.
+      floor(lfo_p*2)!=floor(lk_ph[t]*2) ? (
+        lk_g[t]>0 ? (lk_rf[t]=1.5*lk_g[t]*(rand(2)-1); lk_ra[t]=.85*lk_g[t]*rand(1);) : lk_rf[t]=lk_ra[t]=0;
+      );
+      lk_ph[t]-=floor(lk_ph[t]);
+    );
+    k+=1;);
+);
+apply_links(); lk_bc ? blk_coefs();
 // HOLD: continuous sound at the current pad point, for tuning one region.
 gate=(slider1==1 && selected>=0) ||
   (slider1==0 && (hold_on || (loop_drive ? loop_gate : tb_gate || (slider4>.5 && (gui_live || (play_state&1))))));
 tx=loop_drive ? loop_x : slider2; ty=loop_drive ? loop_y : slider3;
+// Puff: the gate opening starts the gust.
+puff_on && gate && !puff_g ? puff_e=1; puff_g=gate;
 // Air drive, on the pressure axis (slider 242). Z: the pen pressure (recorded in a pen take,
 // live while the pen plays; HOLD never latches it), shaped by depth and curve (at depth 1,
 // curve 0: the pressure itself). Without a pen, or with the axis on Y or X: the pad axis
 // scales the Pressure fader value down from its maximum by the X/Y depth (axis top = full).
 p_z=slider242<.5 && pen_on && (loop_drive || (tb_gate && !hold_on));
 tz=p_z ? (loop_drive ? loop_z : tb_p) : 1;
-tz!=1 ? tz=1-slider100+slider100*pen_shape(tz,slider101);
+tz!=1 ? tz=1-pv[100]+pv[100]*pen_shape(tz,pv[101]);
 p_ax=p_z ? 0 : slider242>1.5 ? 2 : 1;
 tz==1 && abs(sz-1)<.000001 ? sz=1;
 effort=slider1==1 && selected>=0 ? velocities[selected] : 1;
 note_ratio=slider1==1 && selected>=0 ? 2^((selected-60+bend)/12) : 1;
-// Muscle tremor: an explicit tension modulation (not emergent), with rate and depth
-// jitter from slow noise. Depth 0 leaves the model untouched.
-// It acts on tension (pitch depth) and on pressure (pulses through the phonation
-// threshold: the folds decide what each pulse sounds like).
-trem=0; trem_pm=1;
-pv[57]>0 || pv[59]>0 ? (
-  trem_n1+=trem_nc*((rand(2)-1)-trem_n1); trem_n2+=trem_nc*((rand(2)-1)-trem_n2);
-  trem_ph+=2*$pi*pv[56]*max(.15,1+slider58*.45*trem_ns*trem_n1)/srate; trem_ph>2*$pi ? trem_ph-=2*$pi;
-  trem_amp=max(0,1+slider58*.5*trem_ns*trem_n2); trem_sin=sin(trem_ph);
-  pv[69]<1 ? (
-    // Pulsed: a short burst at the start of each cycle (fast attack, decay), then a
-    // gap of silence. Pitch rises with the attack and falls with the decay: "gluk".
-    trem_x=trem_ph/(2*$pi*max(.02,pv[69]));
-    trem_env=trem_x>=1 ? 0 : trem_x<.15 ? trem_x/.15 : sqr((1-trem_x)/.85);
-    trem=pv[57]/12*(2*trem_env-1)*trem_amp;
-    trem_pm=1-min(1,pv[59]*trem_amp)*(1-trem_env);
-  ) : (
-    trem=pv[57]/12*trem_sin*trem_amp;
-    trem_pm=1-min(1,pv[59]*trem_amp)*(1-sqr((1+trem_sin)*.5));
-  );
-);
-// Voice 2 has its own tremor generator; Voice interaction blends it towards voice 1's.
-trem2=trem;
-pv[57]>0 && pv[54]>.001 ? (
-  trem2_n1+=trem_nc*((rand(2)-1)-trem2_n1); trem2_n2+=trem_nc*((rand(2)-1)-trem2_n2);
-  trem2_ph+=2*$pi*pv[56]*max(.15,1+slider58*.45*trem_ns*trem2_n1)/srate; trem2_ph>2*$pi ? trem2_ph-=2*$pi;
-  trem2=pv[60]*trem+(1-pv[60])*pv[57]/12*sin(trem2_ph)*max(0,1+slider58*.5*trem_ns*trem2_n2);
-);
+// Pulses (PULSE, 2026-11-15; the muscle tremor and the Buzz merged): one generator from a
+// slow tremor to an audio-rate buzz, run at the internal rate in the loop below. It acts on
+// tension (Pitch depth) and on the air (Pressure depth: pulses that keep the mean pressure,
+// so the peaks rise as the pulses narrow; the folds decide what each pulse sounds like).
+// Rate and depth jitter come from noise (Irregularity). Depths 0 leave the model untouched.
+trem_on=pv[57]>0 || pv[59]>0;
+trem2_on=trem_on && pv[57]>0 && pv[54]>.001;
+trem_w=pv[69]; trem_mean=trem_w<1 ? max(.02,trem_w)*.358333 : .2734375;
+// Irregularity is a share of each cycle below 20 Hz and fades above ((20/rate)^2): the default
+// keeps a slow tremor organic and gives a buzz only a slight jitter; at 1 a buzz is still rough.
+trem_irr=pv[58]*min(1,sqr(20/max(1,pv[56])));
+!trem_on ? (trem=0; trem_pm=1; trem_env=1;);
+!trem2_on ? trem2=trem;
 // Jaw: opens with the gate (and with Y, by Jaw follows Y), closes on release.
 // Jaw opening scales how far it opens.
-jaw_t=gate*pv[86];
-// With pulsed pressure the jaw opens with each pulse too.
-pv[69]<1 && pv[59]>0 ? jaw_t*=1-pv[59]+pv[59]*trem_pm;
+// Mouth path (2026-11-15): with a path chosen (and Mouth above 0), Articulation picks the point
+// along it and that point sets Open, Tongue, Lip rounding and Nasal (their faders are not used);
+// the mouth reaches it at Motion time. Off: the faders as they are.
+art_p=floor(slider238+.5);
+art_p>0 && pv[65]>0 ? (
+  art_x=min(1,max(0,pv[237]))*(art_n[art_p]-1); art_j=min(art_n[art_p]-2,floor(art_x)); art_f=art_x-art_j; art_o=art_s[art_p]+art_j*4;
+  art_op=art_k[art_o]+art_f*(art_k[art_o+4]-art_k[art_o]); art_tg=art_k[art_o+1]+art_f*(art_k[art_o+5]-art_k[art_o+1]);
+  art_rr=art_k[art_o+2]+art_f*(art_k[art_o+6]-art_k[art_o+2]); art_ns=art_k[art_o+3]+art_f*(art_k[art_o+7]-art_k[art_o+3]);
+) : (art_op=pv[86]; art_tg=pv[87]; art_rr=pv[232]; art_ns=pv[234];);
+jaw_t=gate*art_op;
+// With slow pulsed pressure the jaw opens with each pulse too.
+pv[69]<1 && pv[59]>0 && pv[56]<40 ? jaw_t*=1-min(1,pv[59])+min(1,pv[59])*trem_env;
 jaw_o+=(jaw_t>jaw_o?jaw_ca:jaw_cr)*(jaw_t-jaw_o);
 jaw_f4=jaw_f3=jaw_f2=jaw_f1=jaw_f0=jaw_lf=jaw_rf=1;
 pv[65]>0 ? (
-  // The whole tube changes shape like a mouth going from "oo" to "aa": closing narrows
-  // the lips (to 1/16) and the front and widens the back; opening widens the front (Area 4
-  // up to 3x) and narrows the back (Area 1 to 0.57x). Opening also shortens the tract (up
-  // to 13%) and lets more sound out (mouth reflection down to 65%).
-  jaw_e=2*jaw_o-1;
-  jaw_f4=2^(pv[65]*(5*jaw_o-4)); jaw_f3=2^(1.6*pv[65]*jaw_e); jaw_f2=2^(.8*pv[65]*jaw_e);
-  jaw_f1=2^(-.5*pv[65]*jaw_e); jaw_f0=2^(-.8*pv[65]*jaw_e);
-  jaw_lf=2^(-.2*pv[65]*jaw_o); jaw_rf=1-.35*pv[65]*jaw_o;
-  // The lips also decide how much sound leaves and how bright it is: the radiated sound
-  // follows the lip opening in level (amplitude ~ lip radius) and through a lowpass that
-  // closes with them (about 600 Hz nearly shut, open above 12 kHz): "mm" to "aa".
-  lip_g=sqrt(jaw_f4); lip_c=1-exp(-2*$pi*min(ir*.2,12000*jaw_f4^1.1)/ir);
+  // The articulated mouth (2026-11-15; Jaw depth became Mouth). Open (the jaw, opening with
+  // each call), Tongue and Lip rounding move like muscles: critically damped, two smoothing
+  // stages at Jaw time. The five areas take the shape of the Open x Tongue square (corner
+  // tables mo_t), scaled by Mouth: Open moves the first formant, Tongue the second. The lips
+  // close as the jaw does ("m"), and Lip rounding narrows and protrudes them (the tract up
+  // to 12% longer): every formant goes down ("oo", hooting). The shape rides on the
+  // creature's own areas, so it works at any tract length.
+  jaw_o2+=jaw_ca*(jaw_o-jaw_o2);
+  mo_g1+=jaw_ca*(art_tg-mo_g1); mo_g2+=jaw_ca*(mo_g1-mo_g2);
+  mo_r1+=jaw_ca*(art_rr-mo_r1); mo_r2+=jaw_ca*(mo_r1-mo_r2);
+  mo_o=jaw_o2; mo_b=(mo_g2+1)*.5; mo_d=pv[65];
+  jaw_f0=exp(mo_d*((1-mo_o)*(mo_t[0]+mo_b*(mo_t[5]-mo_t[0]))+mo_o*(mo_t[10]+mo_b*(mo_t[15]-mo_t[10]))));
+  jaw_f1=exp(mo_d*((1-mo_o)*(mo_t[1]+mo_b*(mo_t[6]-mo_t[1]))+mo_o*(mo_t[11]+mo_b*(mo_t[16]-mo_t[11]))));
+  jaw_f2=exp(mo_d*((1-mo_o)*(mo_t[2]+mo_b*(mo_t[7]-mo_t[2]))+mo_o*(mo_t[12]+mo_b*(mo_t[17]-mo_t[12]))));
+  jaw_f3=exp(mo_d*((1-mo_o)*(mo_t[3]+mo_b*(mo_t[8]-mo_t[3]))+mo_o*(mo_t[13]+mo_b*(mo_t[18]-mo_t[13]))));
+  jaw_f4=exp(mo_d*((1-mo_o)*(mo_t[4]+mo_b*(mo_t[9]-mo_t[4]))+mo_o*(mo_t[14]+mo_b*(mo_t[19]-mo_t[14]))-1.4*(1-mo_o)-2.3*mo_r2));
+  jaw_lf=(1-.08*mo_d*mo_o)*(1+.12*mo_d*mo_r2); jaw_rf=1-.35*mo_d*mo_o*(1-mo_r2);
+  // The lips set how much sound leaves: the output is the pressure at the lips, which rises
+  // as they narrow, so the radiated level follows the lip area (gain area^0.35: about 10 dB
+  // between an open and a shut mouth). The lowpass in absolute Hz that closed with the lips
+  // (until 2026-11-15) is gone: it turned the mouth into a volume control on small, high
+  // creatures (up to 56 dB between "a" and "u"); now it changes the colour more than the level.
+  lip_g=min(1.4,jaw_f4^.35);
 );
-// Tongue: back ("oo", F2 low) to front ("ee", F2 high). Front raises the back of the tube
-// and narrows the front; back narrows the middle and widens the front. 0 is neutral.
-pv[87]!=0 ? (
+// Tongue without the mouth (Mouth at 0, as before 2026-11-15): back ("oo", F2 low) to front
+// ("ee", F2 high). Front raises the back of the tube and narrows the front; back narrows the
+// middle and widens the front. 0 is neutral. With Mouth above 0 the tongue is in the mouth model.
+pv[65]==0 && pv[87]!=0 ? (
   tg=pv[87];
   tg>0 ? (jaw_f0*=2^tg; jaw_f1*=2^(1.3*tg); jaw_f2*=2^(.3*tg); jaw_f3*=2^(-2*tg); jaw_f4*=2^(-.3*tg);) :
   (tg=-tg; jaw_f0*=2^(.4*tg); jaw_f1*=2^(-1.5*tg); jaw_f2*=2^(-1.5*tg); jaw_f3*=2^tg; jaw_f4*=2^(-tg););
@@ -903,37 +1058,111 @@ snap_on ? (
   snap_n-=1; sm_keep=smooth; gc_keep=gesture_c; smooth=gesture_c=1;
   pen_on ? (pn_x=pn_rx; pn_y=pn_ry; pn_z=pn_rz;);
 );
+// Losses per length (slider 248, 0 = off: the code below is not used). Tract loss and Wall
+// lowpass act per centimetre of tube instead of once per section, and the side cavities'
+// Reflection and Lowpass per centimetre of branch instead of once per round trip. The amount
+// is the exponent on the length ratio: at 1 a section loses in proportion to its length.
+// Reference lengths (no change): a section of an 8 cm tube with equal sections, and each
+// branch at Size 14 cm with its length factor at 1 (the defaults).
+// A loss per length gives every tube resonance the same least width at any tube length:
+// width = Tract loss / 5 / 1.6 cm * c / pi, about 14 Hz at 0.01 and 41 Hz at 0.03.
+// Refreshed every LL_N samples (block-size independent), and every sample while a call snaps.
+ll_on=slider248>0;
+ll_on ? (
+  ll_cnt<=0 || snap_on ? (
+    ll_cnt=LL_N;
+    i=0; loop(5,
+      ll_s=(plen/8*sec_w[i])^slider248;
+      sec_ls[i]=exp(-pv[36]/5*ll_s);
+      sec_wc[i]=1-exp(-2*$pi*min(ir*.45,pv[37]/sqrt(ll_s))/ir);
+      ll_s=(max(.01,branch_len*pv[147+i])/14)^slider248;
+      br_rf[i]=branch_reflect^ll_s;
+      br_c[i]=1-exp(-2*$pi*min(ir*.45,pv[44]/sqrt(ll_s))/ir);
+      i+=1;
+    );
+  );
+  ll_cnt-=1;
+);
+// Soft walls (Wall softness, slider 233, 2026-11-15; 0 = off: the code below is not used). The
+// tract walls yield like tissue: a mass-spring-damper per unit wall area (Ishizaka, French and
+// Flanagan 1975: 1.5 g/cm2, 1600 dyn s/cm3, 3e5 dyn/cm3), softer as the slider rises (1 = three
+// times human tissue), lumped at the four junctions (half of each neighbouring section's wall;
+// the end sections whole). Solved implicitly with the junction, so it is passive and stable.
+// The walls widen the low resonances (the tube stops ringing like a pipe) and raise the first
+// formant of a closed mouth; part of their motion radiates through the skin (heard most when
+// the lips close).
+wl_on=pv[233]>0;
+wl_on ? wl_ref=max(.05,(pv[26]+pv[27]+pv[28]+pv[29]+pv[30])*.2);
+// The side cavities are flesh too: soft walls take a share of each round trip in them.
+wl_br=1-wl_brk*pv[233];
+wl_on ? (
+  wl_s=3*pv[233]; wl_dt=1/ir; wl_a=wl_dt*wl_s/15; wl_kk=3000000/wl_s*wl_s/15;
+  wl_b=1+wl_dt*16000/15+wl_dt*wl_dt*3000000/15;
+  i=0; loop(5, wl_sa[i]=2*sqrt($pi*max(.05,ar[i])*.0001)*plen*sec_w[i]*.002; i+=1;);
+  i=0; loop(4,
+    wl_k[i]=.5*((i==0 ? 2 : 1)*wl_sa[i]+(i==3 ? 2 : 1)*wl_sa[i+1])*411.6/((ar[i]+ar[i+1])*.0001);
+    wl_dn[i]=wl_b+wl_a*wl_k[i];
+    i+=1;
+  );
+);
+// Nose (Nasal, slider 234, 2026-11-15; 0 = off: the code below is not used). The velum opens a
+// port from the tract into a nasal tube (at junction ns_nj = 2, between areas 3 and 4, 60% of the
+// way from the glottis, where it colours an open mouth most): a short velum port (its area opens
+// with Nasal) and the nasal cavity (the creature's mean area, lossy mucosa), 0.65 of the tract
+// long times Nose length, radiating at the nostrils (ns_g), not through the lips. The branch adds nasal resonances and antiresonances, and with the mouth
+// shut the voice comes out of the nose (a hum).
+ns_on=art_ns>0 || ns_v>0;
+ns_on && !ns_was ? (memset(nose,0,16384); ns_lr=ns_ll=ns_nl=0;);
+ns_was=ns_on;
+ns_on ? (
+  nj=ns_nj; ns_len=.65*plen*pv[235];
+  ns_d0=min(4094,max(1.001,.2*ns_len*.01*ir/343)); ns_d1=min(4094,max(1.001,.8*ns_len*.01*ir/343));
+  ns_a=max(.05,ns_af*(pv[26]+pv[27]+pv[28]+pv[29]+pv[30]));
+  ns_c=1-exp(-2*$pi*min(ir*.45,3500)/ir); ns_nc=1-exp(-2*$pi*min(ir*.45,5000)/ir);
+);
+// Loop invariants (2026-12-02, CPU): the same expressions as inside the loop, evaluated once
+// per host sample, so every value is bit-identical to computing them at each step.
+gain_t=slider49<=-119.9 ? 0 : 10^(slider49/20);
+br_sum=pv[152]+pv[153]+pv[154]+pv[155]+pv[156];
+i=0; loop(5, ar_t[i]=min(16,max(.05,pv[26+i]*(i==4?jaw_f4:i==3?jaw_f3:i==2?jaw_f2:i==1?jaw_f1:jaw_f0))); i+=1;);
 loop(os,
   sx+=gesture_c*(tx-sx); sy+=gesture_c*(ty-sy);
   gate_env+=(gate?attack_c:release_c)*(gate-gate_env);
+  // Output gate: the pressure gate, or with a tail its own slower release.
+  tail_on ? out_env+=(gate?attack_c:tail_c)*(gate-out_env) : out_env=gate_env;
   sz+=gesture_c*(tz-sz);
-  ptarget=gate*pv[5]*effort*(p_ax ? max(0,1-slider17*(1-(p_ax==2 ? sx : sy))) : 1)*sz;
+  ptarget=gate*pv[5]*effort*(p_ax ? max(0,1-pv[17]*(1-(p_ax==2 ? sx : sy))) : 1)*sz;
   pressure+=(ptarget>pressure?attack_c:release_c)*(ptarget-pressure);
+  // Air available to the active parts (reed feedback, junction skew): they take their energy
+  // from the breath, full from 200 Pa (pressure 0.25), so with the gate open and no air (a
+  // pen resting lightly, the start and end of a stroke) the tube cannot feed itself.
+  air_k=min(1,pressure*4);
   plen+=smooth*(min(1000,max(3,pv[25]*jaw_lf))-plen);
   sfreq+=smooth*(min(10000,max(8,pv[6]*note_ratio))-sfreq);
   // Y break adds asymmetry only in the upper half of Y, growing quadratically.
   asym+=smooth*(min(1,max(.25,pv[8]))-asym);
   rest+=smooth*(pv[7]-rest); mech_damp+=smooth*(pv[11]-mech_damp);
-  hardening+=smooth*(slider12-hardening); cdamp+=smooth*(pv[13]-cdamp);
+  hardening+=smooth*(pv[12]-hardening); cdamp+=smooth*(pv[13]-cdamp);
   flen+=smooth*(pv[14]-flen); coupling+=smooth*(pv[9]-coupling);
   mouth_reflect+=smooth*(pv[38]*jaw_rf-mouth_reflect); body_mix+=smooth*(pv[45]-body_mix);
   branch_amt+=smooth*(pv[41]-branch_amt); branch_len+=smooth*(pv[42]-branch_len);
-  branch_reflect+=smooth*(pv[43]-branch_reflect); gain+=smooth*((slider49<=-119.9 ? 0 : 10^(slider49/20))-gain);
+  branch_reflect+=smooth*(pv[43]-branch_reflect); gain+=smooth*(gain_t-gain);
   delay=min(8190,max(1.001,plen*.01*ir/(343*5)));
   i=0;
   loop(5,
     // This section's delay: its share of the tube (smoothed, so lengths can move).
     sec_w[i]+=smooth*(sec_tw[i]-sec_w[i]); abs(sec_w[i]-sec_tw[i])<.000000001 ? sec_w[i]=sec_tw[i];
     rd=pos-min(8190,max(1.001,delay*sec_w[i])); rd<0 ? rd+=8192; ri=floor(rd); rf=rd-ri; rn=(ri+1)&8191;
-    ar[i]+=smooth*(min(16,max(.05,pv[26+i]*(i==4?jaw_f4:i==3?jaw_f3:i==2?jaw_f2:i==1?jaw_f1:jaw_f0)))-ar[i]);
+    ar[i]+=smooth*(ar_t[i]-ar[i]);
     base=rings+i*16384;
     r=base[ri]+rf*(base[rn]-base[ri]);
     l=base[8192+ri]+rf*(base[8192+rn]-base[8192+ri]);
-    lpr[i]+=wall_c*(r-lpr[i]); lpl[i]+=wall_c*(l-lpl[i]);
+    ll_on ? (ll_w=sec_wc[i]; ll_l=sec_ls[i];) : (ll_w=wall_c; ll_l=loss;);
+    lpr[i]+=ll_w*(r-lpr[i]); lpl[i]+=ll_w*(l-lpl[i]);
     // Phenomenological high-pressure loss. Passive and nearly linear at normal
     // levels; prevents moving, extreme area ratios from pumping unlimited energy.
-    wr[i]=lpr[i]*loss/sqrt(1+lpr[i]*lpr[i]/256);
-    wl[i]=lpl[i]*loss/sqrt(1+lpl[i]*lpl[i]/256);
+    wr[i]=lpr[i]*ll_l/sqrt(1+lpr[i]*lpr[i]/256);
+    wl[i]=lpl[i]*ll_l/sqrt(1+lpl[i]*lpl[i]/256);
     bd=min(32766,max(1.001,branch_len*.01*ratios[i]*pv[147+i]*2*ir/343));
     b_rd=bpos-bd; b_rd<0 ? b_rd+=32768;
     bi=floor(b_rd); bf=b_rd-bi; bn=(bi+1)&32767; base=branches+i*32768;
@@ -946,15 +1175,44 @@ loop(os,
     i+=1;
   );
   noise_lp+=noise_c*((rand(2)-1)-noise_lp);
+  // Pulses: phase in cycles; Pulse width 1 = smooth pulses (a raised sine to the 4th power, as
+  // narrow as the test version's gaussian Buzz), lower = a burst (fast attack, decay) then a
+  // gap, the pitch rising and falling inside it.
+  trem_on ? (
+    trem_n1+=trem_nc*((rand(2)-1)-trem_n1); trem_n2+=trem_nc*((rand(2)-1)-trem_n2);
+    trem_ph+=pv[56]*max(.15,1+trem_irr*.45*trem_ns*trem_n1)/ir; trem_ph>=1 ? trem_ph-=1;
+    trem_amp=max(0,1+trem_irr*.5*trem_ns*trem_n2);
+    trem_w<1 ? (
+      trem_x=trem_ph/max(.02,trem_w); trem_env=trem_x>=1 ? 0 : trem_x<.15 ? trem_x/.15 : sqr((1-trem_x)/.85);
+      trem=pv[57]/12*(2*trem_env-1)*trem_amp;
+    ) : (
+      trem_sin=sin(2*$pi*trem_ph); trem_env=sqr(sqr((1+trem_sin)*.5)); trem=pv[57]/12*trem_sin*trem_amp;
+    );
+    trem_dd=min(1,pv[59]*trem_amp); trem_pm=1-trem_dd+trem_dd*trem_env/trem_mean;
+    // Voice 2 has its own generator (pitch only); Voice interaction blends it towards voice 1's.
+    trem2_on ? (
+      trem2_n1+=trem_nc*((rand(2)-1)-trem2_n1); trem2_n2+=trem_nc*((rand(2)-1)-trem2_n2);
+      trem2_ph+=pv[56]*max(.15,1+trem_irr*.45*trem_ns*trem2_n1)/ir; trem2_ph>=1 ? trem2_ph-=1;
+      trem2=pv[60]*trem+(1-pv[60])*pv[57]/12*sin(2*$pi*trem2_ph)*max(0,1+trem_irr*.5*trem_ns*trem2_n2);
+    ) : trem2=trem;
+  );
   lung_t=max(0,pressure*trem_pm*(1+pv[15]*noise_ns*noise_lp));
+  trem_on ? lung_t=min(8,lung_t);
   fx_on[0] ? lung_t=max(0,min(8,fx_chain(0,lung_t,0)));
+  // Puff (THROAT): at the start of each call a gust of air (a rise plus low noise, coloured by
+  // Noise cutoff) decays over Puff time; it kicks the folds and the reed.
+  puff_on ? (
+    puff_e*=puff_dk;
+    puff_n+=noise_c*((rand(2)-1)-puff_n);
+    lung_t=max(0,min(8,lung_t+pv[241]*puff_e*max(.3,pv[5])*(.4+.8*noise_ns*puff_n)));
+  );
   // Air sacs: second-order supply between the pressure source and the glottis.
   // Glottal flow drains it (load); its resonance and the phonation threshold give
   // rhythmic, irregular pulsation. Load 0 = ideal supply (pressure unchanged).
   // Supply inertance + sac compliance, written for the pressure drop e (in units of
   // Load): q' = -2*z*w*(e+q), e' = w/(2z)*(q - U/U0). Steady drop = Load * U/U0.
-  sac_q+=sac_wdt*(-2*slider53*(sac_e+sac_q));
-  sac_e+=sac_wdt/(2*slider53)*(sac_q-u/.05);
+  sac_q+=sac_wdt*(-2*pv[53]*(sac_e+sac_q));
+  sac_e+=sac_wdt/(2*pv[53])*(sac_q-u/.05);
   sac_d=pv[52]*sac_e;
   // The sac pressure stays between 0 and twice the source pressure (anti-windup).
   pv[52]>0 && abs(sac_d)>lung_t ? (sac_d=sign(sac_d)*lung_t; sac_e=sac_d/pv[52];);
@@ -1013,18 +1271,74 @@ loop(os,
       // the glottis and injects into the tube, so it and the folds still pull on each other.
       whe=.5*(min(4,u*6.67)-.3)-.5*(wh_x*wh_x+wh_y*wh_y)/(sqr(1.5*pv[70])+.000001);
       wh_y+=wh_om*(-wh_x+whe*wh_y+.3*wl[0]); wh_x+=wh_om*wh_y;
-      outgoing+=.5*wh_y;
+      // Its coupling to the tube needs the air too (air_k, 2026-11-15): with no breath the
+      // resonator and a tube that reflects almost everything (lips rounded or shut) could
+      // otherwise feed each other.
+      outgoing+=.5*air_k*wh_y;
     );
   );
+  // Reed loop (slider 250; after JED's Kyma reed patches). An active, nonlinear glottal end
+  // in parallel with the folds: the pressure difference across a reed, the breath plus Reed
+  // feedback times the returning wave, passes through the reed's opening, which closes as
+  // the difference rises past Reed closing (a negative-resistance region, as in a clarinet).
+  // Reed sets how much of the glottal reflection the reed replaces: at 1 the closed end's
+  // reflection is gone and only the reed and the folds send waves into the tube. Negative
+  // feedback (JED's presets: -1 to -3.6) inverts and amplifies the returning wave: rattles,
+  // growls, regime jumps. The feedback scales with the air (air_k): with no breath the
+  // reed only absorbs, so the loop cannot sing on its own (2026-11-15). The reed's flow
+  // soft-limits at the tube's own wave limit (16).
+  rd_on ? (
+    rd_a+=smooth*(slider250-rd_a); slider250==0 && rd_a<.000001 ? rd_a=0;
+    rd_f+=smooth*(slider251-rd_f); rd_c+=smooth*(slider252-rd_c);
+    rd_x=lung+rd_f*air_k*fx_return;
+    // Opening 1 - x/closing, shut beyond it (the reed beats): flow x*(1 - x/closing) peaks at
+    // half the closing pressure and falls past it with slope down to -1 (negative resistance).
+    rd_e=rd_x>0 ? (rd_x<rd_c ? rd_x*(1-rd_x/rd_c) : 0) : rd_x;
+    rd_e/=sqrt(1+rd_e*rd_e/256);
+    outgoing+=rd_a*(rd_e-wl[0]);
+  );
+  // Puff: with the gust, a hiss of air enters the tube at the glottis (heard even while the
+  // folds stay shut).
+  puff_on ? (
+    puff_h+=puff_hc*((rand(2)-1)-puff_h);
+    outgoing+=.25*pv[241]*puff_e*puff_hn*puff_h;
+  );
+  // Nose: the waves arriving at both ends of its two sections; scattering at the port/cavity
+  // boundary and reflection at the nostrils (the velum end joins the tract below).
+  ns_on ? (
+    ns_v+=smooth*(art_ns-ns_v); art_ns==0 && ns_v<.000001 ? ns_v=0;
+    ns_av=max(.000001,ns_v)*ns_a; npos=pos&4095;
+    rd=npos-ns_d0; rd<0 ? rd+=4096; ri=floor(rd); rf=rd-ri; rn=(ri+1)&4095;
+    ns_r0=nose[ri]+rf*(nose[rn]-nose[ri]); ns_l0=nose[4096+ri]+rf*(nose[4096+rn]-nose[4096+ri]);
+    rd=npos-ns_d1; rd<0 ? rd+=4096; ri=floor(rd); rf=rd-ri; rn=(ri+1)&4095;
+    ns_r1=nose[8192+ri]+rf*(nose[8192+rn]-nose[8192+ri]); ns_l1=nose[12288+ri]+rf*(nose[12288+rn]-nose[12288+ri]);
+    ns_lr+=ns_c*(ns_r1-ns_lr); ns_ll+=ns_c*(ns_l1-ns_ll); ns_r1=.97*ns_lr; ns_l1=.97*ns_ll;
+    ns_k=(ns_av-ns_a)/(ns_av+ns_a); ns_s=ns_k*(ns_r0-ns_l1);
+    nose[4096+npos]=ns_l1+ns_s; nose[8192+npos]=ns_r0+ns_s;
+    ns_nl+=ns_nc*(ns_r1-ns_nl); ns_ret=-.85*ns_nl; nose[12288+npos]=ns_ret; ns_out=ns_r1+ns_ret;
+  );
+  // Test hook (offline tests only): imp_hk adds one sample of wave at the glottis.
+  imp_hk!=0 ? (outgoing+=imp_hk; imp_hk=0;);
   rings[pos]=outgoing;
+  wl_sk=0;
   i=0; loop(4,
     k=(ar[i]-ar[i+1])/(ar[i]+ar[i+1]);
     s=k*(wr[i]-wl[i+1]);
+    // Soft wall at this junction (the side-cavity junction has its own, below): the wall's
+    // volume flow lowers the junction pressure by wl_dl on both outgoing waves.
+    wl_on && i!=cj && !(ns_on && i==nj) ? (
+      wl_p=wr[i]+wl[i+1]+s;
+      wl_u=(wl_v[i]+wl_a*wl_p-wl_dt*wl_kk*wl_x[i])/wl_dn[i];
+      wl_x[i]+=wl_dt*wl_u; wl_v[i]=wl_u; wl_dl=wl_k[i]*wl_u; wl_sk+=wl_dl*(ar[i]+ar[i+1]);
+    ) : wl_dl=0;
     base=rings+i*16384;
-    base[8192+pos]=wl[i+1]+s;
+    // Junction skew: the returning wave uses a coefficient moved towards that of the junction
+    // two places away (as junction 4 of JED's patches used junction 2's).
+    sk_on ? (sk_j=(i+2)%4; sk_d=pv[236]*((ar[sk_j]-ar[sk_j+1])/(ar[sk_j]+ar[sk_j+1])-k)*(wr[i]-wl[i+1]); sk_m=sk_lk*lung+.000000001; sk_d/=sqrt(1+sk_d*sk_d/(sk_m*sk_m)); base[8192+pos]=wl[i+1]+s+sk_d-wl_dl;) :
+    base[8192+pos]=wl[i+1]+s-wl_dl;
     // Forward insert after scattering; return propagation stays physical.
-    fx_j=wr[i]+s;
-    base[16384+pos]=(i!=1 && fx_on[2+i]) ? fx_chain(2+i,fx_j,0) : fx_j;
+    fx_j=wr[i]+s-wl_dl;
+    base[16384+pos]=(i!=cj && !(ns_on && i==nj) && fx_on[2+i]) ? fx_chain(2+i,fx_j,0) : fx_j;
     i+=1;
   );
   // Seven-port junction: two main-tract ports + five side cavities.
@@ -1032,23 +1346,55 @@ loop(os,
   jb=branch_amt*.2;
   // Each branch joins with its level as a share of the junction admittance (all 1: the
   // classic five equal branches, computed the old way).
-  br_lv ? junction_p=2*(ar[1]*wr[1]+ar[2]*wl[2]+jb*(pv[152]*br[0]+pv[153]*br[1]+pv[154]*br[2]+pv[155]*br[3]+pv[156]*br[4]))/(ar[1]+ar[2]+jb*(pv[152]+pv[153]+pv[154]+pv[155]+pv[156])) :
-  junction_p=2*(ar[1]*wr[1]+ar[2]*wl[2]+jb*(br[0]+br[1]+br[2]+br[3]+br[4]))/(ar[1]+ar[2]+5*jb);
-  base=rings+16384; base[8192+pos]=junction_p-wr[1];
-  // The side-cavity junction replaces boundary 2: process its final forward wave.
-  base=rings+32768; fx_j=junction_p-wl[2];
-  base[pos]=fx_on[3] ? fx_chain(3,fx_j,0) : fx_j;
+  // The junction sits at boundary cj (Side cavity junction, slider 99; default 1: areas 2 and 3).
+  // With the nose at the same junction (the default), the velum is an eighth port.
+  ns_m=ns_on && nj==cj;
+  ns_m ? (
+    junction_p=2*(ar[cj]*wr[cj]+ar[cj+1]*wl[cj+1]+jb*(pv[152]*br[0]+pv[153]*br[1]+pv[154]*br[2]+pv[155]*br[3]+pv[156]*br[4])+ns_av*ns_l0)/(ar[cj]+ar[cj+1]+jb*br_sum+ns_av);
+  ) : br_lv ? junction_p=2*(ar[cj]*wr[cj]+ar[cj+1]*wl[cj+1]+jb*(pv[152]*br[0]+pv[153]*br[1]+pv[154]*br[2]+pv[155]*br[3]+pv[156]*br[4]))/(ar[cj]+ar[cj+1]+jb*br_sum) :
+  junction_p=2*(ar[cj]*wr[cj]+ar[cj+1]*wl[cj+1]+jb*(br[0]+br[1]+br[2]+br[3]+br[4]))/(ar[cj]+ar[cj+1]+5*jb);
+  wl_on ? (
+    wl_den=(ns_m || br_lv) ? ar[cj]+ar[cj+1]+jb*br_sum+(ns_m ? ns_av : 0) : ar[cj]+ar[cj+1]+5*jb;
+    wl_kj=wl_k[cj]*(ar[cj]+ar[cj+1])/wl_den;
+    wl_u=(wl_v[cj]+wl_a*junction_p-wl_dt*wl_kk*wl_x[cj])/(wl_b+wl_a*wl_kj);
+    wl_x[cj]+=wl_dt*wl_u; wl_v[cj]=wl_u; junction_p-=wl_kj*wl_u; wl_sk+=wl_kj*wl_u*wl_den;
+  );
+  base=rings+cj*16384; base[8192+pos]=junction_p-wr[cj];
+  // The side-cavity junction replaces its boundary: process its final forward wave.
+  base=rings+(cj+1)*16384; fx_j=junction_p-wl[cj+1];
+  base[pos]=fx_on[2+cj] ? fx_chain(2+cj,fx_j,0) : fx_j;
+  ns_m ? nose[npos]=junction_p-ns_l0;
+  // The velum on its own junction (side cavities elsewhere): a three-port junction.
+  ns_on && !ns_m ? (
+    ns_dn=ar[nj]+ar[nj+1]+ns_av;
+    ns_p=2*(ar[nj]*wr[nj]+ar[nj+1]*wl[nj+1]+ns_av*ns_l0)/ns_dn;
+    wl_on ? (
+      wl_kj=wl_k[nj]*(ar[nj]+ar[nj+1])/ns_dn;
+      wl_u=(wl_v[nj]+wl_a*ns_p-wl_dt*wl_kk*wl_x[nj])/(wl_b+wl_a*wl_kj);
+      wl_x[nj]+=wl_dt*wl_u; wl_v[nj]=wl_u; ns_p-=wl_kj*wl_u; wl_sk+=wl_kj*wl_u*ns_dn;
+    );
+    base=rings+nj*16384; base[8192+pos]=ns_p-wr[nj];
+    base=rings+(nj+1)*16384; fx_j=ns_p-wl[nj+1];
+    base[pos]=fx_on[2+nj] ? fx_chain(2+nj,fx_j,0) : fx_j;
+    nose[npos]=ns_p-ns_l0;
+  );
   i=0; loop(5,
-    blp[i]+=cavity_c*((junction_p-br[i])-blp[i]);
+    blp[i]+=(ll_on ? br_c[i] : cavity_c)*((junction_p-br[i])-blp[i]);
     base=branches+i*32768;
-    base[bpos]=-branch_reflect*blp[i];
+    base[bpos]=-(ll_on ? br_rf[i] : branch_reflect)*(wl_on ? wl_br : 1)*blp[i];
     i+=1;
   );
   mouth_lp+=mouth_c*(wr[4]-mouth_lp);
   mouth_return=-mouth_reflect*mouth_lp;
   base=rings+65536; base[8192+pos]=mouth_return;
   mouth_out=wr[4]+mouth_return;
-  pv[65]>0 ? (lip_lp+=lip_c*(mouth_out-lip_lp); mouth_out=lip_g*lip_lp;) : lip_lp=mouth_out;
+  pv[65]>0 ? mouth_out*=lip_g;
+  lip_lp=mouth_out;
+  // Skin: the walls' volume flow radiates too (as a flow through the creature's mean area, not
+  // through the lips, so it is not muffled by them).
+  wl_on ? mouth_out+=wl_skg*wl_sk/wl_ref;
+  // Nostrils: the nose's radiated sound, not through the lips.
+  ns_on ? mouth_out+=ns_g*ns_out;
   fx_on[12] ? mouth_out=fx_chain(12,mouth_out,0);
   body_input=outgoing+wl[0];
   bv3=body_input-body2; bv1=ba*body1+bb*bv3;
@@ -1085,11 +1431,11 @@ loop(os,
 snap_on ? (smooth=sm_keep; gesture_c=gc_keep;);
 // Radiation load as a shelf: rises like a derivative above ~700 Hz, flattens above ~5 kHz.
 rad_y=aa4-rad_a*rad_prev+rad_b*rad_y; rad_prev=aa4;
-rad_in=aa4+slider40*(rad_y-aa4);
+rad_in=aa4+pv[40]*(rad_y-aa4);
 dc=rad_in-dc_in+dc_c*dc_out; dc_in=rad_in; dc_out=dc;
 // Side channel through the same radiation load and DC blocker.
 srad_y=sa4-rad_a*srad_prev+rad_b*srad_y; srad_prev=sa4;
-srad_in=sa4+slider40*(srad_y-sa4);
+srad_in=sa4+pv[40]*(srad_y-sa4);
 dcs=srad_in-dcs_in+dc_c*dcs_out; dcs_in=srad_in; dcs_out=dcs;
 // Emergency reset is diagnostic, not the regular source nonlinearity.
 max(max(abs(v1.xl1),abs(v1.xl2)),max(abs(v1.xr1),abs(v1.xr2)))>3 ||
@@ -1098,20 +1444,40 @@ max(max(abs(v1.xl1),abs(v1.xl2)),max(abs(v1.xr1),abs(v1.xr2)))>3 ||
 );
 dcs!=dcs ? dcs=dcs_in=dcs_out=srad_y=srad_prev=0;
 // Stereo: L = M + w*S, R = M - w*S (identical channels at width 0).
-rawl=(dc+pv[62]*dcs)*gain*gate_env*2; rawr=(dc-pv[62]*dcs)*gain*gate_env*2;
+rawl=(dc+pv[62]*dcs)*gain*out_env*2; rawr=(dc-pv[62]*dcs)*gain*out_env*2;
 // Output inserts follow the gate, before master gain and dynamics.
 // Tails survive note release; Output still controls the entire sound.
 fx_on[13] ? (
-  rawl=fx_chain(13,(dc+pv[62]*dcs)*gate_env*2,0)*gain;
-  rawr=fx_chain(13,(dc-pv[62]*dcs)*gate_env*2,1)*gain;
+  rawl=fx_chain(13,(dc+pv[62]*dcs)*out_env*2,0)*gain;
+  rawr=fx_chain(13,(dc-pv[62]*dcs)*out_env*2,1)*gain;
+);
+// Output filter (OUT): a 4-pole lowpass (two state-variable stages, the first resonant).
+// Filter follows pressure scales the cutoff with the air drive (at 1: open at full drive,
+// closed with no air), as a pen pressing the sound open. Off at 20 kHz with no follow.
+flt_on ? (
+  flt_air=min(1.5,pressure/max(.01,pv[5]));
+  flt_t=max(40,min(srate*.45,pv[239]*(1-slider254+slider254*flt_air)));
+  flt_f+=flt_sc*(flt_t-flt_f); flt_f<=0 ? flt_f=flt_t;
+  flt_g=tan($pi*flt_f/srate); flt_k=1.414-1.334*pv[240];
+  flt_a1=1/(1+flt_g*(flt_g+flt_k)); flt_a2=flt_g*flt_a1; flt_a3=flt_g*flt_a2;
+  flt_b1=1/(1+flt_g*(flt_g+1.414)); flt_b2=flt_g*flt_b1; flt_b3=flt_g*flt_b2;
+  // Left, then right: resonant stage, then a Butterworth stage.
+  flt_v3=rawl-flt_l2; flt_v1=flt_a1*flt_l1+flt_a2*flt_v3; flt_v2=flt_l2+flt_a2*flt_l1+flt_a3*flt_v3;
+  flt_l1=2*flt_v1-flt_l1; flt_l2=2*flt_v2-flt_l2;
+  flt_v3=flt_v2-flt_m2; flt_v1=flt_b1*flt_m1+flt_b2*flt_v3; flt_v2=flt_m2+flt_b2*flt_m1+flt_b3*flt_v3;
+  flt_m1=2*flt_v1-flt_m1; flt_m2=2*flt_v2-flt_m2; rawl=flt_v2;
+  flt_v3=rawr-flt_r2; flt_v1=flt_a1*flt_r1+flt_a2*flt_v3; flt_v2=flt_r2+flt_a2*flt_r1+flt_a3*flt_v3;
+  flt_r1=2*flt_v1-flt_r1; flt_r2=2*flt_v2-flt_r2;
+  flt_v3=flt_v2-flt_n2; flt_v1=flt_b1*flt_n1+flt_b2*flt_v3; flt_v2=flt_n2+flt_b2*flt_n1+flt_b3*flt_v3;
+  flt_n1=2*flt_v1-flt_n1; flt_n2=2*flt_v2-flt_n2; rawr=flt_v2;
 );
 // Linked feed-forward compressor (like the Comp stage after each mixer). Amount 0 = bypass.
-slider63>0 ? (
+pv[63]>0 ? (
   cin=max(abs(rawl),abs(rawr));
   comp_env+=(cin>comp_env?comp_att:comp_rel)*(cin-comp_env);
   // Threshold falls and ratio rises with the amount; makeup leaves a level of .6 unchanged,
   // so quieter passages come up and loud ones go down.
-  comp_thr=.6*10^(-slider63*1.5); comp_e=1/(1+5*slider63)-1;
+  comp_thr=.6*10^(-pv[63]*1.5); comp_e=1/(1+5*pv[63])-1;
   comp_g=(max(comp_env,comp_thr)/.6)^comp_e;
   rawl*=comp_g; rawr*=comp_g;
 );
@@ -1125,10 +1491,22 @@ ga_lo=min(ga_lo,glottal_area); ga_hi=max(ga_hi,glottal_area); ga_sum+=glottal_ar
 // A marker guards against states saved without gesture data. 4012: (t, x, y, z) points;
 // 4014 (0.26) adds the performance links; 4015 (0.27) appends the FX rack; 4016 (0.32) puts the
 // Curve Volume curves and the convolver IR before the rack; 4017 (0.32) stores one IR per
-// Convolver slot (eight entries; the slot's entry is kept in its curve record);
+// Convolver slot (eight entries; the slot's entry is kept in its curve record); 4022
+// (2026-11-15, the nose): sliders 234 (Nasal) and 235 (Nose length) are valid; 4024: links may
+// follow the pressure LFO (axis 3); 4025: each LFO link's depth and speed responses follow its
+// links; 4026: also its irregularity, and the top rate on the 0.25-1000 Hz scale; older states load
+// them at 0 and 1; 4023 (mouth paths): sliders 237 (Articulation) and 238 (Mouth path) are valid,
+// older states (after converting a 4018/4019 Buzz there) load them at 0.5 and off; 4021
+// (2026-11-15, the articulated mouth): sliders 232 (Lip rounding) and 233 (Wall softness) are
+// valid; older states held the MOD tab (4018) or a 0.25 link slot there, so they load at 0; 4020
+// (2026-11-15, Buzz merged into the Pulses): a 4018/4019 state's Buzz (sliders 237, 238,
+// 253 and their links) becomes the Pulses' Rate, Pressure depth and Pulse width; 4019
+// (2026-11-15) marks the sliders of the new parameters (99, 236-241, 253-255) as valid (older
+// states reset them); 4018 (a test version of the same day) also stored an Env curve (16
+// values, skipped on load) and could link to LFO and Env (those links are dropped);
 // 4011 (up to 0.19): (t, x, y) points, loaded with z = 1 (neutral air drive).
 file_avail(0)<0 ? (
-  ser_magic=4017; file_var(0,ser_magic); file_var(0,rec_n); file_var(0,rec_len);
+  ser_magic=4026; file_var(0,ser_magic); file_var(0,rec_n); file_var(0,rec_len);
   rec_n>0 ? file_mem(0,recbuf,rec_n*REC_W);
   // The links: count, then (id, axis, from, to, curve) for each linked parameter.
   ser_c=0; ser_i=1;
@@ -1137,6 +1515,10 @@ file_avail(0)<0 ? (
     lk_ser[ser_c*5+3]=lk_hi[ser_i]; lk_ser[ser_c*5+4]=lk_c[ser_i]; ser_c+=1;
   ); ser_i+=1;);
   file_var(0,ser_c); ser_c>0 ? file_mem(0,lk_ser,ser_c*5);
+  // 4026: each LFO link's depth and speed responses and irregularity (id, depth, speed, irregular).
+  ser_c=0; ser_i=1;
+  loop(249, lk_a[ser_i]==4 ? (lk_ser[ser_c*4]=ser_i; lk_ser[ser_c*4+1]=lk_d[ser_i]; lk_ser[ser_c*4+2]=lk_e[ser_i]; lk_ser[ser_c*4+3]=lk_g[ser_i]; ser_c+=1;); ser_i+=1;);
+  file_var(0,ser_c); ser_c>0 ? file_mem(0,lk_ser,ser_c*4);
   // 4017 (0.32): the Curve Volume curves and the eight convolver IR entries (frames, rate,
   // channels, then the channels) come before the rack, which stays last.
   file_mem(0,fx_curve,2730);
@@ -1156,7 +1538,7 @@ file_avail(0)<0 ? (
   // sliders 162-241. 4012/4011: the old pad mappings, routes and pen maps become links.
   ser_magic==4012 || ser_magic==4011 ? migrate_links();
   ser_magic==4013 ? migrate_slots();
-  ser_magic>=4011 && ser_magic<=4017 ? (
+  ser_magic>=4011 && ser_magic<=4026 ? (
     file_var(0,rec_n); file_var(0,rec_len);
     rec_n=max(0,min(REC_MAX,floor(rec_n)));
     ser_magic!=4011 ? (rec_n>0 ? file_mem(0,recbuf,rec_n*REC_W);) : (
@@ -1172,18 +1554,45 @@ file_avail(0)<0 ? (
     rec_n<2 ? (rec_n=0; rec_len=0; take_active=0; rec_pen=0;) : take_store();
     loop_play=0;
   );
-  ser_magic>=4014 && ser_magic<=4017 ? (
+  ser_magic>=4014 && ser_magic<=4026 ? (
     ser_c=0; file_var(0,ser_c); ser_c=max(0,min(249,floor(ser_c)));
     lk_clear(); ser_c>0 ? file_mem(0,lk_ser,ser_c*5);
-    ser_i=0; loop(ser_c, lk_put(floor(lk_ser[ser_i*5]),max(0,min(2,floor(lk_ser[ser_i*5+1]+.5))),lk_ser[ser_i*5+2],lk_ser[ser_i*5+3],lk_ser[ser_i*5+4]); ser_i+=1;);
+    ser_i=0; loop(ser_c, lk_ser[ser_i*5+1]<(ser_magic>=4024 ? 3.5 : 2.5) ? lk_put(floor(lk_ser[ser_i*5]),max(0,min(ser_magic>=4024 ? 3 : 2,floor(lk_ser[ser_i*5+1]+.5))),lk_ser[ser_i*5+2],lk_ser[ser_i*5+3],lk_ser[ser_i*5+4]); ser_i+=1;);
+    // 4024-4025 stored an LFO link's top rate as 6 x 4^c Hz: same speed on the new scale.
+    ser_magic<=4025 ? (ser_i=1; loop(249, lk_a[ser_i]==4 ? lk_c[ser_i]=max(-1,min(1,lfo_cof(6*4^lk_c[ser_i]))); ser_i+=1;););
+    ser_magic>=4025 ? (
+      ser_w=ser_magic>=4026 ? 4 : 3;
+      ser_c=0; file_var(0,ser_c); ser_c=max(0,min(249,floor(ser_c))); ser_c>0 ? file_mem(0,lk_ser,ser_c*ser_w);
+      ser_i=0; loop(ser_c, ser_e=floor(lk_ser[ser_i*ser_w]); ser_e>0 && ser_e<250 ? (lk_d[ser_e]=lk_ser[ser_i*ser_w+1]; lk_e[ser_e]=lk_ser[ser_i*ser_w+2];
+        ser_w>3 ? lk_g[ser_e]=max(0,min(1,lk_ser[ser_i*ser_w+3]));); ser_i+=1;);
+    );
   );
   memset(fx_cfg,0,252); memset(fx_curve,0,2730); conv_clear_all(); ser_n=0;
   ser_magic==4015 ? file_mem(0,fx_cfg,252);
-  ser_magic==4017 ? (
+  ser_magic>=4017 && ser_magic<=4026 ? (
     file_mem(0,fx_curve,2730);
     ser_e=0; loop(CONV_NI, conv_ser_entry(ser_e); ser_e+=1;);
     file_mem(0,fx_cfg,252);
   );
+  // 4018 stored a 16-value Env curve here (skipped); states before 4018: the new parameters
+  // at their defaults.
+  ser_magic==4018 ? file_mem(0,lk_ser,16);
+  ser_magic<4018 ? new_params_defaults();
+  ser_magic<4021 ? (slider232=0; slider233=0; sliderchange(slider232); sliderchange(slider233););
+  ser_magic<4022 ? (slider234=0; slider235=1; sliderchange(slider234); sliderchange(slider235););
+  // 4018/4019: the Buzz becomes the Pulses when the tremor's air pulses were off (its links
+  // too); the Buzz sliders are cleared either way.
+  (ser_magic==4018 || ser_magic==4019) ? (
+    slider238>0 && slider59==0 ? (
+      slider59=slider238; slider56=max(1,min(3000,slider237)); slider69=slider253>.5 ? .5 : 1;
+      lk_a[237]>0 ? (lk_a[56]=lk_a[237]; lk_lo[56]=lk_lo[237]; lk_hi[56]=lk_hi[237]; lk_c[56]=lk_c[237];);
+      lk_a[238]>0 ? (lk_a[59]=lk_a[238]; lk_lo[59]=lk_lo[238]; lk_hi[59]=lk_hi[238]; lk_c[59]=lk_c[238];);
+      sliderchange(slider56); sliderchange(slider59); sliderchange(slider69);
+    );
+    lk_a[237]=lk_a[238]=0; slider237=120; slider238=0; slider253=0;
+    sliderchange(slider237); sliderchange(slider238); sliderchange(slider253);
+  );
+  ser_magic<4023 ? (lk_a[237]=lk_a[238]=0; slider237=.5; slider238=0; sliderchange(slider237); sliderchange(slider238););
   // 4016 (a single shared IR): staged, then given to the first Convolver slot after validation.
   ser_magic==4016 ? (
     file_mem(0,fx_curve,2730);
@@ -1407,18 +1816,24 @@ function snap_store(buf,k) local(j,o) (
   o=k*UNDO_S; j=5; loop(238, buf[o+j]=slider(j); j+=1;);
   memcpy(buf+o+1280,fx_cfg,252); memcpy(buf+o+1536,fx_curve,2730);
   buf[o+1]=g_take;
+  j=248; loop(8, buf[o+j]=slider(j); j+=1;);
   // A previewed control is stored with the value it had before the preview.
   g_prev_id>0 ? buf[o+g_prev_id]=g_prev_orig;
   j=0; loop(250, buf[o+256+j*4]=lk_a[j]; buf[o+257+j*4]=lk_lo[j]; buf[o+258+j*4]=lk_hi[j]; buf[o+259+j*4]=lk_c[j]; j+=1;);
+  // LFO depth and speed responses and irregularity, packed in one value each (to 0.001).
+  j=0; loop(250, buf[o+4266+j]=(floor((lk_d[j]+1)*1000+.5)*16000+floor((lk_e[j]+1)*1000+.5))*1001+floor(lk_g[j]*1000+.5); j+=1;);
 );
 // Slider 64 (hover preview switch) is a preference, not an undo step.
-function snap_apply(buf,k) local(j,o,d) (
+function snap_apply(buf,k) local(j,o,d,d2) (
   o=k*UNDO_S;
-  j=5; loop(238, j!=64 && j!=72 && (j<88 || j>98) && (j<162 || j>241) && slider(j)!=buf[o+j] ? setparam(j,buf[o+j]); j+=1;);
+  j=5; loop(238, j!=64 && j!=72 && (j<88 || j>98) && (j<162 || j>231) && slider(j)!=buf[o+j] ? setparam(j,buf[o+j]); j+=1;);
+  j=248; loop(8, slider(j)!=buf[o+j] ? setparam(j,buf[o+j]); j+=1;);
   d=0; j=0; loop(250,
     lk_a[j]!=buf[o+256+j*4] || lk_lo[j]!=buf[o+257+j*4] || lk_hi[j]!=buf[o+258+j*4] || lk_c[j]!=buf[o+259+j*4] ? (
       lk_a[j]=buf[o+256+j*4]; lk_lo[j]=buf[o+257+j*4]; lk_hi[j]=buf[o+258+j*4]; lk_c[j]=buf[o+259+j*4]; d=1;);
     j+=1;);
+  j=0; loop(250, d2=floor(buf[o+4266+j]/1001+.0001); lk_g[j]=(buf[o+4266+j]-d2*1001)/1000;
+    lk_d[j]=floor(d2/16000)/1000-1; lk_e[j]=(d2-floor(d2/16000)*16000)/1000-1; j+=1;);
   d ? lk_touch();
   memcpy(fx_cfg,buf+o+1280,252); memcpy(fx_curve,buf+o+1536,2730); fx_validate(); fx_touch();
   // A different take: ask the audio thread to bring it back.
@@ -1446,15 +1861,18 @@ function do_redo() (
 );
 // Output, Compression and the loop's speed and wait never preview (level jumps, timing).
 // Links (gfx side): lk_a[id] > 0 when a parameter is linked (one link per parameter, no limit).
-function linkable(id) (id>4 && id!=49 && id!=50 && id!=64 && id!=72 && id!=73 && id!=99 && id<162 && thi[id]!=tlo[id];);
+// Since 2026-11-15 also Junction skew, Buzz, Buzz rate, Filter cutoff and resonance, Puff (236-241).
+function linkable(id) (id>4 && id!=49 && id!=50 && id!=64 && id!=72 && id!=73 && id!=99 && (id<162 || (id>=232 && id<=237) || (id>=239 && id<=241)) && thi[id]!=tlo[id];);
 // Link a parameter to an axis (0 X, 1 Y, 2 Z): a new link initially spans the
 // target's full travel; its offsets stay anchored to the fader when it moves.
 // An existing link keeps its range and curve.
 function lk_axis(id,ax) local(u) (
   g_prev_id==id ? preview_end();
-  lk_a[id] ? lk_a[id]=ax+1 : (
+  lk_a[id] ? ((ax==3) != (lk_a[id]==4) ? (lk_c[id]=ax==3 ? lfo_c6 : 0; lk_d[id]=lk_e[id]=lk_g[id]=0;); lk_a[id]=ax+1;) : (
     u=f_v2u(slider(id),tlo[id],thi[id],tlg[id]);
-    lk_put(id,ax,-u,1-u,0);
+    // A new LFO link starts as a gentle wobble around the fader (+-12% of its travel, 6 Hz at
+  // full air, linear).
+    ax==3 ? (lk_put(id,3,-.12,.12,lfo_c6); lk_d[id]=lk_e[id]=lk_g[id]=0;) : lk_put(id,ax,-u,1-u,0);
   );
   lk_touch();
 );
@@ -1472,7 +1890,11 @@ function lk_set(id,ax,lo,hi) local(c,m) (
   lk_put(id,ax,lo,hi,c);lk_touch();
 );
 function lk_val(id,which,v) (
-  which==2 ? lk_lo[id]=max(-1,min(1,v)) : which==3 ? lk_hi[id]=max(-1,min(1,v)) : lk_c[id]=max(-1,min(1,v)); lk_touch();
+  which==2 ? lk_lo[id]=max(-1,min(1,v)) : which==3 ? lk_hi[id]=max(-1,min(1,v)) :
+  which==5 ? lk_d[id]=max(-1,min(1,v))+(lk_d[id]>2 ? 4 : 0) : which==6 ? lk_e[id]=max(-1,min(1,v))+(lk_e[id]>2 ? 4 : 0) :
+  which==7 ? lk_d[id]+=lk_d[id]>2 ? -4 : 4 : which==8 ? lk_e[id]+=lk_e[id]>2 ? -4 : 4 :
+  which==9 ? lk_g[id]=max(0,min(1,(v+1)/2)) :
+  lk_c[id]=max(-1,min(1,v)); lk_touch();
 );
 function lk_remove(id) (lk_a[id]=0;g_link_edit==id?g_link_edit=0;lk_touch(););
 // Right-click on a fader or knob: link to X, Y or Z, curve, remove (one undo step).
@@ -1481,19 +1903,20 @@ function link_menu(id) local(k,ax,c,r) (
   strcpy(#lm,"");
   strcat(#lm,ax==0 ? "!Link to X" : "Link to X"); strcat(#lm,ax==1 ? "|!Link to Y" : "|Link to Y");
   strcat(#lm,ax==2 ? "|!Link to Z  (pen pressure)" : "|Link to Z  (pen pressure)");
-  strcat(#lm,"||"); strcat(#lm,k ? ">Curve" : "#>Curve");
+  strcat(#lm,ax==3 ? "|!Link to LFO  (follows the pressure)" : "|Link to LFO  (follows the pressure)");
+  strcat(#lm,"||"); strcat(#lm,k && ax!=3 ? ">Curve" : "#>Curve");
   strcat(#lm,k && c<-.3 ? "|!Soft  (rises early)" : "|Soft  (rises early)");
   strcat(#lm,k && abs(c)<=.3 ? "|!Linear" : "|Linear");
   strcat(#lm,k && c>.3 ? "|<!Firm  (fine at the start)" : "|<Firm  (fine at the start)");
   strcat(#lm,k ? "||Remove link" : "||#Remove link");
-  strcat(#lm,k ? "|Edit range / curve..." : "|#Edit range / curve...");
+  strcat(#lm,k ? (ax==3 ? "|Edit range / rate..." : "|Edit range / curve...") : "|#Edit range / curve...");
   gfx_x=g_mx*g_s; gfx_y=g_my*g_s; r=gfx_showmenu(#lm);
-  r>=1 && r<=3 ? (preview_end(); push_undo(); lk_axis(id,r-1););
-  r>=4 && r<=6 && k ? (push_undo(); lk_val(id,4,r==4 ? -.6 : r==5 ? 0 : .6););
-  r==7 && k ? (push_undo(); lk_remove(id););
-  r==8 && k ? (preview_end();g_link_edit=id;g_link_drag=0;);
+  r>=1 && r<=4 ? (preview_end(); push_undo(); lk_axis(id,r-1););
+  r>=5 && r<=7 && k && ax!=3 ? (push_undo(); lk_val(id,4,r==5 ? -.6 : r==6 ? 0 : .6););
+  r==8 && k ? (push_undo(); lk_remove(id););
+  r==9 && k ? (preview_end();g_link_edit=id;g_link_drag=0;);
 );
-function axis_name(ax) (ax<.5 ? "X" : ax<1.5 ? "Y" : "Z";);
+function axis_name(ax) (ax<.5 ? "X" : ax<1.5 ? "Y" : ax<2.5 ? "Z" : "LFO";);
 // Slider control. Hover previews the value under the pointer (not written to the host,
 // reverted when the pointer leaves); click commits it (an undo step); drag adjusts;
 // double-click resets to the default.
@@ -1550,8 +1973,9 @@ function fader(id,x,y,w,by,str,fmt,lo,hi,lg) local(u,v,u0,over,bar,want,pvw,fine
     gfx_triangle((x+w*uh+d*3.4)*g_s,(y+by+9.5)*g_s,(x+w*uh-d*.5)*g_s,(y+by+12.5)*g_s,(x+w*uh-d*.5)*g_s,(y+by+6.5)*g_s);
     // Shadow: the actual modulated value, visible only while a performance is active.
     gate ? (
-      axv=lk_a[id]<1.5 ? sx : lk_a[id]<2.5 ? sy : pen_on ? pn_z : 0;
-      mu=min(1,max(0,u+lk_lo[id]+(lk_hi[id]-lk_lo[id])*pen_shape(axv,lk_c[id])));
+      axv=lk_a[id]<1.5 ? sx : lk_a[id]<2.5 ? sy : lk_a[id]<3.5 ? (pen_on ? pn_z : 0) : .5+.5*lfo_resp(lfo_air,lk_d[id])*(1-lk_ra[id])*sin(2*$pi*lk_ph[id]);
+      // (An LFO link's c is its rate, not a curve.)
+      mu=min(1,max(0,u+lk_lo[id]+(lk_hi[id]-lk_lo[id])*(lk_a[id]>3.5 ? axv : pen_shape(axv,lk_c[id]))));
       col_red(.55); grect(x+w*mu-1,y+by-2,1,9);
     );
   );
@@ -1753,7 +2177,12 @@ function tgt_name(id) (
   id==54?"Voice 2 level":
   id==55?"Voice 2 interval":
   id==60?"Voice interaction":
-  id==56?"Tremor rate":
+  id==56?"Pulse rate":
+  id==234?"Nasal":
+  id==237?"Articulation":
+  id==235?"Nose length":
+  id==232?"Lip rounding":
+  id==233?"Wall softness":
   id==58?"Irregularity":
   id==57?"Tremor pitch depth":
   id==59?"Tremor pressure depth":
@@ -1810,10 +2239,14 @@ function tgt_name(id) (
   id==101?"Z curve":
   id==23?"Attack":
   id==24?"Release":
-  id==22?"Smoothing":"?";
+  id==22?"Smoothing":
+  id==236?"Junction skew":
+  id==239?"Filter cutoff":
+  id==240?"Filter resonance":
+  id==241?"Puff":"?";
 );
 // The tab a parameter lives in (for the links list: click a name to go there).
-function param_page(id) ((id==5||id==7||id==9||id==10||id==51||id==52||id==53||id==15||id==16||id==70||id==71) ? 1 : (id==6||id==8||id==14||id==11||id==12||id==13||id==54||id==55||id==60) ? 0 : (id==56||id==58||id==57||id==59||id==69) ? 7 : (id==25||id==36||id==37||id==26||id==27||id==28||id==29||id==30||id==142||id==143||id==144||id==145||id==146) ? 3 : (id==41||id==42||id==43||id==44||id==61||id==147||id==148||id==149||id==150||id==151||id==152||id==153||id==154||id==155||id==156||id==157||id==158||id==159||id==160||id==161) ? 4 : (id==65||id==86||id==67||id==87||id==66||id==40||id==38||id==39) ? 6 : (id==45||id==46||id==47||id==48) ? 9 : (id==62||id==63) ? 5 : (id==17||id==100||id==101||id==23||id==24||id==22) ? 2 : -1;);
+function param_page(id) ((id==5||id==7||id==9||id==10||id==51||id==52||id==53||id==15||id==16||id==70||id==71) ? 1 : (id==6||id==8||id==14||id==11||id==12||id==13||id==54||id==55||id==60) ? 0 : (id==56||id==58||id==57||id==59||id==69) ? 7 : (id==25||id==36||id==37||id==26||id==27||id==28||id==29||id==30||id==142||id==143||id==144||id==145||id==146) ? 3 : (id==41||id==42||id==43||id==44||id==61||id==147||id==148||id==149||id==150||id==151||id==152||id==153||id==154||id==155||id==156||id==157||id==158||id==159||id==160||id==161) ? 4 : (id==65||id==86||id==67||id==87||id==66||id==40||id==38||id==39||id==232||id==233||id==234||id==235||id==237||id==238) ? 6 : (id==45||id==46||id==47||id==48||id==236||id==241) ? 9 : (id==62||id==63||id==239||id==240) ? 5 : (id==17||id==100||id==101||id==23||id==24||id==22) ? 2 : -1;);
 // Returns the chosen target id (0 = none), or -1 when the menu is dismissed.
 function route_menu(x,y,cur) local(n,k,r,id,t) (
   g_ml=462200;
@@ -1875,49 +2308,93 @@ function chance(p) (rand(1)<p;);
 // the pitch as the SOURCE dice draws it): pressed folds (rest < 0) need more with pitch,
 // about 1.5 at -0.1 and 600 Hz, >4 at 3 kHz; open folds need more with damping and pitch.
 function p_thr(r,f,d) (r<0 ? max(.08,3.8*(-r)*(f/60)^.6) : max(.08,200*r*d*(f/600)^.55););
+// Creature families (Random voice only; 2026-11-15). Random voice first draws a family that
+// biases the sections below: 0 classic (the recipe before families), 1 tiny, 2 giant,
+// 3 growler, 4 alien, 5 breathy, 6 reed creature, 7 strange tube. The section dice draw
+// with no family (g_fam = -1): their recipe is the classic one.
+function fam_pick() local(k) (
+  k=rand(1);
+  k<.22 ? 0 : k<.32 ? 1 : k<.44 ? 2 : k<.57 ? 3 : k<.67 ? 4 : k<.77 ? 5 : k<.88 ? 6 : 7;
+);
 function rnd_air() local(r,p,n) (
   // Mostly pressed or just touching; open (breathy) folds less often and not far.
   r=chance(.55) ? rnd(-.14,0) : rnd(0,.07);
+  // Growlers and reed creatures press hard; breathy creatures rest open.
+  g_fam==3 ? r=rnd(-.14,-.06) : g_fam==6 ? r=rnd(-.14,-.08) : g_fam==5 ? r=rnd(.02,.07);
   // Too high a threshold for this pitch and damping: bring the rest opening towards 0.
   n=0; while(n<10 && p_thr(r,slider6,slider11)*1.3>4) (r*=.6; n+=1;);
   p=min(4,max(.6,p_thr(r,slider6,slider11)*rnd(1.5,2.4)));
+  // Some reed creatures keep the folds below their threshold: the reed sings alone.
+  g_reed_alone=g_fam==6 && chance(.4);
+  g_reed_alone ? p=min(4,max(.6,p_thr(r,slider6,slider11)*rnd(.5,.85)));
   rnd_set(7,r); rnd_set(9,r>0 ? rnd(.03,.25) : rnd(.05,.45));
-  rnd_set(10,chance(.6) ? rnd(0,.15) : rnd(.15,.45));
-  // Open folds lose the drive easily: keep their supply load light.
-  rnd_set(51,rlog(8,40)); rnd_set(52,chance(.5) ? 0 : r>0 ? rnd(0,.3) : rnd(.2,1.2)); rnd_set(53,rnd(.08,.5));
+  rnd_set(10,g_fam==5 ? rnd(.35,.8) : chance(.6) ? rnd(0,.15) : rnd(.15,.45));
+  // Open folds lose the drive easily: keep their supply load light. Growlers: heavy sacs.
+  g_fam==3 ? (rnd_set(51,rlog(8,25)); rnd_set(52,rnd(.6,1.5)); rnd_set(53,rnd(.05,.3));) :
+  (rnd_set(51,rlog(8,40)); rnd_set(52,chance(.5) ? 0 : r>0 ? rnd(0,.3) : rnd(.2,1.2)); rnd_set(53,rnd(.08,.5)););
   // A loaded supply sags: give it more pressure.
-  slider52>0 ? p=min(4,p*(1+.5*slider52));
+  slider52>0 && !g_reed_alone ? p=min(4,p*(1+.5*slider52));
   rnd_set(5,p);
-  rnd_set(15,chance(.5) ? 0 : rnd(.005,.06)); rnd_set(16,rlog(40,2000));
-  rnd_set(70,chance(.65) ? 0 : rnd(.25,.65)); rnd_set(71,chance(.5) ? 0 : rlog(150,2500));
+  // Pressure noise: a low rumble for growlers, a hiss for breathy creatures.
+  g_fam==3 ? (rnd_set(15,rnd(.02,.08)); rnd_set(16,rlog(20,150));) :
+  g_fam==5 ? (rnd_set(15,rnd(.03,.12)); rnd_set(16,rlog(200,3000));) :
+  (rnd_set(15,chance(.5) ? 0 : rnd(.005,.06)); rnd_set(16,rlog(40,2000)););
+  // Whistles: often for tiny creatures (high, own pitch), never for breathy ones.
+  g_fam==1 ? (rnd_set(70,chance(.4) ? 0 : rnd(.3,.8)); rnd_set(71,chance(.5) ? 0 : rlog(1500,4000));) :
+  g_fam==5 ? rnd_set(70,0) :
+  g_fam==4 ? (rnd_set(70,chance(.5) ? 0 : rnd(.3,.7)); rnd_set(71,rlog(300,3000));) :
+  (rnd_set(70,chance(.65) ? 0 : rnd(.25,.65)); rnd_set(71,chance(.5) ? 0 : rlog(150,2500)););
 );
 // Pitch from the tract length: about 600 Hz at 8 cm, an octave lower per doubled length.
 function rnd_source() local(f,d) (
-  f=min(5000,max(20,600*(8/slider25)^.9*2^rnd(-1.2,1.2)));
-  rnd_set(8,chance(.6) ? rnd(.85,1) : rnd(.45,.85));
+  f=600*(8/slider25)^.9*2^rnd(-1.2,1.2);
+  // Tiny creatures lean high, giants low.
+  g_fam==1 ? f*=2^rnd(0,.8) : g_fam==2 ? f*=2^rnd(-.8,0);
+  f=min(5000,max(20,f));
+  // Growlers and aliens: uneven folds (subharmonics, breaks).
+  rnd_set(8,g_fam==3 ? rnd(.4,.7) : g_fam==4 ? rnd(.5,.9) : chance(.6) ? rnd(.85,1) : rnd(.45,.85));
   // Keep the folds able to start at the present pressure and rest opening: limit the pitch
   // of pressed folds and the damping of open ones.
   slider7<0 ? f=min(f,max(20,60*((slider5/1.3)/(3.8*(-slider7)))^(1/.6)));
   rnd_set(6,f); rnd_set(14,min(3,max(.3,1.4*(600/f)^.3*2^rnd(-.4,.4))));
   d=rnd(.04,.2); slider7>0 ? d=min(d,slider5/1.5/(200*slider7*(f/600)^.55));
   rnd_set(11,max(.01,d));
-  rnd_set(12,rnd(0,.4)); rnd_set(13,rnd(.6,1.4));
-  chance(.35) ? (
+  g_fam==3 ? (rnd_set(12,rnd(.3,.8)); rnd_set(13,rnd(.4,1));) : (rnd_set(12,rnd(0,.4)); rnd_set(13,rnd(.6,1.4)););
+  // Voice 2: musical intervals for the classic recipe; aliens (always) and strange tubes
+  // (half the time) get an unrelated ratio, away from the simple intervals.
+  g_fam==4 || (g_fam==7 && chance(.5)) ? (
+    rnd_set(54,rnd(.4,.9)); rnd_set(60,rnd(0,.4));
+    d=rnd(2,11); abs(d-3)<.4 || abs(d-4)<.4 || abs(d-5)<.4 || abs(d-7)<.4 ? d+=.6;
+    rnd_set(55,chance(.5) ? d : -d);
+  ) : g_fam==3 || g_fam==6 ? rnd_set(54,0) : chance(.35) ? (
     rnd_set(54,rnd(.3,.8)); rnd_set(60,rnd(.1,.8));
     d=floor(rand(9)); rnd_set(55,(d==0?-12:d==1?-7:d==2?-5:d==3?-3:d==4?3:d==5?4:d==6?5:d==7?7:12)+rnd(-.3,.3));
   ) : rnd_set(54,0);
 );
 function rnd_pulse() local(k) (
   k=rand(1);
+  // Growlers mostly get the rough pulsing.
+  g_fam==3 && chance(.7) ? k=.7+.3*k;
   k<.25 ? (rnd_set(57,0); rnd_set(59,0); rnd_set(69,1); rnd_set(56,rlog(4,35));) :
   k<.7 ? (rnd_set(56,rlog(4,35)); rnd_set(57,rnd(.2,2)); rnd_set(59,rnd(0,.3)); rnd_set(69,1);) :
   (rnd_set(56,rlog(3,25)); rnd_set(59,rnd(.6,1)); rnd_set(57,rnd(0,2)); rnd_set(69,chance(.5) ? 1 : rnd(.2,.6)););
   rnd_set(58,rnd(0,.7));
+  // Pitch tremor is heard at once, even shallow: in Random voice (a family is set) it comes
+  // one time in eight and stays shallow; the PULSE die alone keeps the draws above.
+  g_fam>=0 ? rnd_set(57,chance(.12) ? rnd(.1,.8) : 0);
+  // Buzz: a third of the time (tiny creatures, aliens and strange tubes more often) the
+  // pulses run at audio rate, from 2.5 octaves below the folds' pitch to a little above,
+  // mostly smooth (narrower pulses hit harder).
+  chance(g_fam==1 || g_fam==4 || g_fam==7 ? .55 : .3) ? (
+    rnd_set(59,rnd(.3,1)); rnd_set(56,min(3000,max(30,slider6*2^rnd(-2.5,.6)))); rnd_set(69,chance(.6) ? 1 : rnd(.25,.7));
+  );
 );
 // Area profiles (glottis to lips) after the common vowel shapes: /a/ narrow back, wide
 // front; /i/ wide back, narrow front; /u/ rounded small lips; /e/ and /o/ between. Areas:
 // geometric middle of two of them with some jitter; each area's X link goes from one to the
 // other across the pad (with X shape 1). Length follows the pitch unless kept.
+// Strange tubes draw each area freely (0.1-8, not a vowel); growlers, reed creatures and
+// strange tubes often end in a narrow opening (as in JED's creatures, A8 down to 0.02).
 function rnd_tract(keep_len) local(a,b,k,pa,pb,j) (
   g_vow=462100;
   g_vow[0]=1; g_vow[1]=.6; g_vow[2]=1.5; g_vow[3]=3; g_vow[4]=2.5;
@@ -1927,41 +2404,87 @@ function rnd_tract(keep_len) local(a,b,k,pa,pb,j) (
   g_vow[20]=1.2; g_vow[21]=1; g_vow[22]=1.5; g_vow[23]=1.5; g_vow[24]=.5;
   a=floor(rand(5)); b=(a+1+floor(rand(4)))%5;
   k=0; loop(5,
-    pa=g_vow[a*5+k]; pb=g_vow[b*5+k]; j=2^rnd(-.3,.3);
+    g_fam==7 ? (pa=rlog(.1,8); pb=pa*2^rnd(-1.5,1.5); j=1;) : (pa=g_vow[a*5+k]; pb=g_vow[b*5+k]; j=2^rnd(-.3,.3););
+    k==4 && (g_fam==3 || g_fam==6 || g_fam==7) && chance(.6) ? j*=rlog(.08,.4);
     rnd_set(26+k,min(8,max(.1,sqrt(pa*pb)*j)));
     // Area k follows X from one vowel to the other (its link: octaves over the fader's log travel).
     j=min(2,max(-2,.5*log(pb/pa)/log(2)+rnd(-.15,.15)))/(log(80)/log(2)); lk_set(26+k,0,-j,j);
     k+=1;
   );
   !keep_len ? rnd_set(25,min(80,max(3,8*(600/slider6)^.7*2^rnd(-.7,.7))));
-  rnd_set(36,rlog(.004,.05)); rnd_set(37,rlog(3000,16000));
-  // Half the time equal sections, otherwise uneven ones (a short neck, a long cavity...).
-  k=0; loop(5, rnd_set(142+k,chance(.5) ? 1 : rlog(.4,2.5)); k+=1;);
-  chance(.5) ? (k=0; loop(5, rnd_set(142+k,1); k+=1;););
+  rnd_set(36,rlog(.004,.05)); rnd_set(37,g_fam==1 ? rlog(8000,18000) : rlog(3000,16000));
+  // Losses per length: on for most giants and tiny creatures (believable resonance widths
+  // at both ends of the size range), sometimes for the others.
+  // Capped so that on a very long tube a section loses at most 6 times its reference loss (at 147 cm and
+  // 0.96 a giant fell silent).
+  rnd_set(248,min(slider25>16 ? log(6)/log(slider25/8) : 1,g_fam==2 ? rnd(.6,1) : g_fam==1 ? rnd(.5,1) : chance(.4) ? rnd(.4,1) : 0));
+  // Half the time equal sections, otherwise uneven ones (a short neck, a long cavity...);
+  // strange tubes always uneven and further.
+  g_fam==7 ? (k=0; loop(5, rnd_set(142+k,rlog(.3,3)); k+=1;);) : (
+    k=0; loop(5, rnd_set(142+k,chance(.5) ? 1 : rlog(.4,2.5)); k+=1;);
+    chance(.5) ? (k=0; loop(5, rnd_set(142+k,1); k+=1;););
+  );
 );
 function rnd_cavities() local(c) (
-  c=chance(.3) ? 0 : rnd(.2,1.2); rnd_set(41,c);
+  c=g_fam==2 ? rnd(.6,1.5) : g_fam==7 ? rnd(.6,1.8) : g_fam==5 ? (chance(.6) ? 0 : rnd(.1,.5)) : chance(.3) ? 0 : rnd(.2,1.2);
+  rnd_set(41,c);
   rnd_set(42,min(300,max(3,slider25*1.75*2^rnd(-1.2,1.2))));
   // Strong coupling with ringing branches can hold the folds: keep the reflection lower.
   rnd_set(43,c>.8 ? rnd(.9,.97) : rnd(.9,.995));
-  rnd_set(44,rlog(1500,10000)); rnd_set(61,chance(.5) ? 0 : rnd(.1,.6));
-  // Half the time the classic branches, otherwise each with its own length, level and pan.
-  chance(.5) ? (c=0; loop(5, rnd_set(147+c,1); rnd_set(152+c,1); rnd_set(157+c,c%2 ? 1 : -1); c+=1;);) :
+  rnd_set(44,rlog(1500,10000)); rnd_set(61,g_fam==2 || g_fam==7 ? rnd(.2,.7) : chance(.5) ? 0 : rnd(.1,.6));
+  // Junction: mostly near the glottis (as before), a third of the time elsewhere, mostly near
+  // the lips; anywhere for strange tubes.
+  rnd_set(99,g_fam==7 ? floor(rand(4)) : chance(.35) ? (chance(.6) ? 3 : chance(.5) ? 2 : 0) : 1);
+  // Half the time the classic branches, otherwise each with its own length, level and pan
+  // (always for strange tubes).
+  g_fam!=7 && chance(.5) ? (c=0; loop(5, rnd_set(147+c,1); rnd_set(152+c,1); rnd_set(157+c,c%2 ? 1 : -1); c+=1;);) :
   (c=0; loop(5, rnd_set(147+c,rlog(.5,2)); rnd_set(152+c,rnd(.3,1.5)); rnd_set(157+c,rnd(-1,1)); c+=1;););
 );
 function rnd_mouth() (
-  rnd_set(65,rnd(.4,1)); rnd_set(86,rnd(.5,1)); rnd_set(87,rnd(-1,1));
+  rnd_set(65,g_fam==7 || g_fam==4 ? rnd(.8,2) : rnd(.5,1.5)); rnd_set(86,rnd(.5,1)); rnd_set(87,rnd(-1,1));
   rnd_set(67,rlog(15,200));
   // The jaw opening follows Y by a random share (its link: from a lower opening up to the set one).
   lk_set(86,1,-slider86*rnd(0,1),0);
-  rnd_set(66,chance(.4) ? 0 : rnd(.8,4)); rnd_set(40,rnd(.6,1));
-  rnd_set(38,rnd(.85,.98)); rnd_set(39,rlog(2000,12000));
+  // Tiny creatures: small, ringing mouths and bright tops; giants: wide, dark mouths;
+  // breathy creatures: open, little reflected.
+  rnd_set(66,g_fam==1 ? rnd(.3,1.2) : g_fam==2 ? rnd(3,8) : chance(.4) ? 0 : rnd(.8,4)); rnd_set(40,rnd(.6,1));
+  rnd_set(38,g_fam==5 ? rnd(.6,.85) : rnd(.85,.98));
+  rnd_set(39,g_fam==1 ? rlog(6000,16000) : g_fam==2 ? rlog(1500,5000) : rlog(2000,12000));
+  // Lip rounding: a third of the time (giants and breathy creatures more often: hoots, howls).
+  rnd_set(232,chance(g_fam==2 || g_fam==5 ? .5 : .3) ? rnd(.3,1) : 0);
+  // Soft walls: most creatures are flesh (strange tubes may stay rigid pipes).
+  rnd_set(233,g_fam==7 && chance(.5) ? 0 : chance(.8) ? rnd(.15,.7) : 0);
+  // The nose: open a third of the time (growlers and giants more: snorts, trumpets); giants
+  // sometimes get a trunk.
+  rnd_set(234,chance(g_fam==2 || g_fam==3 ? .5 : .3) ? rnd(.2,1) : 0);
+  rnd_set(235,g_fam==2 && chance(.4) ? rlog(1.5,4) : rlog(.5,1.6));
+  // A pressure LFO on the tongue a quarter of the time: the mouth wobbles more and faster
+  // as the creature pushes (top rate 3-12 Hz; depth and speed curves mild, never inverted;
+  // irregular half the time).
+  chance(.25) ? (g_lw=rnd(.08,.25); lk_set(87,3,-g_lw,g_lw); lk_c[87]=lfo_cof(rlog(3,12)); lk_d[87]=rnd(-.5,.5); lk_e[87]=rnd(-.5,.5); lk_g[87]=chance(.5) ? rnd(.1,.6) : 0;);
+  // A mouth path 40% of the time, laid out on Y (the whole path across the pad's height).
+  chance(.4) ? (rnd_set(238,1+floor(rand(7))); rnd_set(237,rnd(0,1)); lk_set(237,1,-slider237,1-slider237);) : rnd_set(238,0);
 );
-// THROAT: the pickups inside the body. GESTURE (the playing setup) and MIX (stereo, dynamics,
-// output) are never drawn.
+// Reed closing for a share of the breath pressure: the breath (about 0.76 x Pressure at the
+// reed) then sits between half the closing and all of it, where the reed can sing.
+function reed_cl(m) (min(4,max(.1,.76*slider5*m)););
+// THROAT: the pickups inside the body and the reed loop. GESTURE (the playing setup) and MIX
+// (stereo, dynamics, output) are never drawn.
 function rnd_throat() (
   rnd_set(45,chance(.5) ? 0 : rnd(.05,.4)); rnd_set(46,rlog(200,3000)); rnd_set(47,rnd(.5,2));
   rnd_set(48,chance(.6) ? 0 : rnd(.005,.06));
+  // Reed loop: always for reed creatures (alone when their folds stay below threshold),
+  // often for growlers, sometimes for aliens and strange tubes, rarely otherwise; the
+  // THROAT dice draws it half the time.
+  g_fam==6 ? (rnd_set(250,g_reed_alone ? 1 : rnd(.7,1)); rnd_set(251,rnd(-3,-1.5)); rnd_set(252,reed_cl(rnd(1.1,1.8)));) :
+  (g_fam==3 && chance(.7)) || ((g_fam==4 || g_fam==7) && chance(.3)) || (g_fam<0 && chance(.5)) || (g_fam>=0 && chance(.12)) ? (
+    rnd_set(250,g_fam==3 ? rnd(.5,1) : rnd(.3,1)); rnd_set(251,g_fam==3 ? rnd(-4.5,-2.5) : rnd(-4,-1.5)); rnd_set(252,reed_cl(rnd(1,2.2)));
+  ) : rnd_set(250,0);
+  // Puff: often for breathy creatures, growlers and reed creatures; Junction skew: mostly for
+  // strange tubes and growlers.
+  rnd_set(241,g_fam==5 ? rnd(.4,1) : (g_fam==3 || g_fam==6) && chance(.6) ? rnd(.3,.9) : chance(.35) ? rnd(.2,.8) : 0);
+  rnd_set(255,rlog(40,500));
+  rnd_set(236,g_fam==7 ? rnd(.3,1) : g_fam==3 && chance(.4) ? rnd(.2,.8) : chance(.15) ? rnd(.2,.8) : 0);
 );
 // Tabs with a dice and a Random voice padlock: SOURCE, AIR, TRACT, CAVITIES, MOUTH, PULSE, THROAT.
 function tab_rnd(pg) (pg==0||pg==1||pg==3||pg==4||pg==6||pg==7||pg==9;);
@@ -1969,18 +2492,25 @@ function tab_rnd(pg) (pg==0||pg==1||pg==3||pg==4||pg==6||pg==7||pg==9;);
 // (1 SOURCE, 2 AIR, 8 TRACT, 16 CAVITIES, 64 MOUTH, 128 PULSE, 512 THROAT). A locked page
 // keeps its values when Random voice draws; its own dice still works.
 function locked(pg) (tab_rnd(pg) && (floor(slider245+.5)&(2^pg))!=0;);
-// A whole creature: a size from small bird to large animal sets the tract length, and
-// every unlocked section is drawn around it. A locked TRACT keeps its length, so the
-// pitch and the other sizes follow the length already set.
+// A whole creature: a family and a size (from a tiny chirper to a giant) set the tract
+// length, and every unlocked section is drawn around them. A locked TRACT keeps its
+// length, so the pitch and the other sizes follow the length already set. A reed creature
+// needs THROAT: with THROAT locked it is drawn as a classic one.
 function rnd_voice() (
-  !locked(3) ? rnd_set(25,5*12^rand(1)*2^rnd(-.3,.3));
+  g_fam=fam_pick(); g_fam==6 && locked(9) ? g_fam=0; g_reed_alone=0;
+  !locked(3) ? rnd_set(25,
+    g_fam==1 ? rlog(3,6) : g_fam==2 ? rlog(50,160) : g_fam==3 ? rlog(15,70) : g_fam==4 ? rlog(4,40) :
+    g_fam==5 ? rlog(6,40) : g_fam==6 ? rlog(8,60) : g_fam==7 ? rlog(4,100) : 5*12^rand(1)*2^rnd(-.3,.3));
   !locked(0) ? rnd_source(); !locked(1) ? rnd_air(); !locked(3) ? rnd_tract(1);
   !locked(4) ? rnd_cavities(); !locked(6) ? rnd_mouth(); !locked(7) ? rnd_pulse();
   !locked(9) ? rnd_throat();
+  g_fam=-1; g_reed_alone=0;
 );
 function dice_roll(pg) (
   (pg>=0 || g_random_amount>0) ? (
   preview_end();push_undo();g_random_mix=pg<0 && g_random_amount<100;
+  // No family for a section dice (Random voice draws one; see fam_pick).
+  g_fam=-1; g_reed_alone=0;
   pg==1 ? rnd_air() : pg==0 ? rnd_source() : pg==7 ? rnd_pulse() : pg==3 ? rnd_tract(0) :
   pg==4 ? rnd_cavities() : pg==6 ? rnd_mouth() : pg==9 ? rnd_throat() : rnd_voice();
   // Watch the result for a moment (see the check after the pad). The fix changes AIR
@@ -2173,8 +2703,30 @@ function lk_fit_area(x0,x1,y0,y1) local(id,a,b,lo,hi,u) (
   );
   lk_touch();
 );
+// Inverse of the crop before clipping: current endpoints belong at the rectangle
+// edges. Solve the wider endpoints with each link's curve, then bound its travel.
+function lk_expand_area(x0,x1,y0,y1) local(id,a,b,lo,hi,u,d,nlo,nhi,changed) (
+  preview_end();changed=0;id=5;
+  loop(245,
+    (lk_a[id]==1 || lk_a[id]==2) && thi[id]>tlo[id] ? (
+      a=pen_shape(lk_a[id]==1?x0:y0,lk_c[id]);
+      b=pen_shape(lk_a[id]==1?x1:y1,lk_c[id]);
+      u=f_v2u(slider(id),tlo[id],thi[id],tlg[id]);
+      lo=min(1,max(0,u+lk_lo[id]));hi=min(1,max(0,u+lk_hi[id]));
+      d=(hi-lo)/max(.000000000001,b-a);
+      nlo=min(1,max(0,lo-a*d))-u;
+      nhi=min(1,max(0,hi+(1-b)*d))-u;
+      abs(nlo-lk_lo[id])>.000000000001 || abs(nhi-lk_hi[id])>.000000000001 ? (
+        !changed ? (push_undo();changed=1;);
+        lk_lo[id]=nlo;lk_hi[id]=nhi;
+      );
+    );id+=1;
+  );
+  changed ? lk_touch();
+);
 press && (mouse_cap&8) && hit(px,py,pw,ph) && !fit_hit && !tb_owned ? (
-  g_area=1;g_area_x0=min(1,max(0,vx+(g_mx-px)/pw*span));g_area_y0=min(1,max(0,vy+(1-(g_my-py)/ph)*span));
+  g_area=1;g_area_inverse=(mouse_cap&16)!=0;
+  g_area_x0=min(1,max(0,vx+(g_mx-px)/pw*span));g_area_y0=min(1,max(0,vy+(1-(g_my-py)/ph)*span));
   g_area_mx=g_mx;g_area_my=g_my;
 );
 g_area ? (
@@ -2184,9 +2736,12 @@ g_area ? (
     g_area_bottom=min(g_area_y0,g_area_y1);g_area_top=max(g_area_y0,g_area_y1);
     col_red(.10);grect(to_px(g_area_left),to_py(g_area_top),(g_area_right-g_area_left)*pw*zoom,(g_area_top-g_area_bottom)*ph*zoom);
     col_warm();grectf(to_px(g_area_left),to_py(g_area_top),(g_area_right-g_area_left)*pw*zoom,(g_area_top-g_area_bottom)*ph*zoom,0);
+    g_area_inverse ? (gfont(3,10);label(px+8,py+8,"Expand X/Y ranges");gfont(1,13););
     !down ? (
-      abs(g_mx-g_area_mx)>=4 && abs(g_my-g_area_my)>=4 && g_area_right-g_area_left>.000001 && g_area_top-g_area_bottom>.000001 ?
-        lk_fit_area(g_area_left,g_area_right,g_area_bottom,g_area_top);
+      abs(g_mx-g_area_mx)>=4 && abs(g_my-g_area_my)>=4 && g_area_right-g_area_left>.000001 && g_area_top-g_area_bottom>.000001 ? (
+        g_area_inverse ? lk_expand_area(g_area_left,g_area_right,g_area_bottom,g_area_top) :
+          lk_fit_area(g_area_left,g_area_right,g_area_bottom,g_area_top);
+      );
       g_area=0;
     );
   );
@@ -2227,12 +2782,15 @@ loop_on && rec_n>=2 && rec_len>0 ? (
 );
 // After a dice: while the voice sounds and the folds stay still, apply the "folds still"
 // diagnosis (raise pressure or open pressed folds, lower pressure and coupling when blown
-// open, close folds that rest too open), up to six times. Part of the same undo step.
+// open, close folds that rest open), up to six times. Part of the same undo step.
 g_dk_t>0 && time_precise()>g_dk_t ? (
-  gate && osc_still>.25 && g_dk_n<6 ? (
+  // A reed that sings while the folds rest still is left alone.
+  gate && osc_still>.25 && g_dk_n<6 && !(slider250>=.5 && peak>.01) ? (
     osc_mean<.005 ? (slider7<-.02 ? setparam(7,slider7+.03) : setparam(5,min(4,slider5*1.3))) :
     osc_mean-slider7>.08 ? (setparam(5,max(.3,slider5*.8)); setparam(9,slider9*.7)) :
-    slider7>.26 ? setparam(7,slider7-.06) : setparam(5,min(4,slider5*1.25));
+    // Open, still and not blown open: close the rest opening in steps (open folds at a high
+    // pitch often stay still at any pressure; 2026-11-15), then raise the pressure.
+    slider7>.26 ? setparam(7,slider7-.06) : slider7>.01 ? setparam(7,max(0,slider7-.02)) : setparam(5,min(4,slider5*1.25));
     g_dk_n+=1; g_dk_t=time_precise()+.5;
   ) : g_dk_t=0;
 );
@@ -2343,11 +2901,11 @@ gfont(1,13);
   control(70,c1x,420,"Whistle","%.2f",0,1,0);         control(71,c2x,420,"Whistle pitch",slider71<5?"tube":"%.0f Hz",10,4000,4);
 );
 !g_fx_view && page==7 ? (
-  heading(c1x,128,"Muscle tremor  ·  pulses");
-  control(56,c1x,154,"Tremor rate","%.1f Hz",1,80,1); control(58,c2x,154,"Irregularity","%.2f",0,1,0);
+  heading(c1x,128,"Pulses  ·  from a slow tremor to a buzz");
+  control(56,c1x,154,"Rate",slider56<100?"%.1f Hz":"%.0f Hz",1,3000,1); control(58,c2x,154,"Irregularity","%.2f",0,1,0);
   control(57,c1x,196,"Pitch depth","%.2f st",0,6,0);  control(59,c2x,196,"Pressure depth","%.2f",0,1,0);
   control(69,c1x,238,"Pulse width",slider69<1?"%.2f":"smooth",.05,1,0);
-  // Three cycles of the tremor shape: pressure (ink) and pitch (red), as set.
+  // Three cycles of the pulse shape: pressure (ink, as a share of its peak) and pitch (red).
   panel(c1x,280,g_cw,196);
   col_grid(); gline(c1x+10,430,c1x+g_cw-10,430); gline(c1x+10,370,c1x+g_cw-10,370);
   g_k=0; loop(2,
@@ -2357,7 +2915,7 @@ gfont(1,13);
         g_tx=g_ph/(2*$pi*max(.02,pv[69])); g_env=g_tx>=1 ? 0 : g_tx<.15 ? g_tx/.15 : sqr((1-g_tx)/.85);
         g_v=g_k ? (pv[57]/6)*(2*g_env-1) : 1-min(1,pv[59])*(1-g_env);
       ) : (
-        g_v=g_k ? (pv[57]/6)*g_sn : 1-min(1,pv[59])*(1-sqr((1+g_sn)*.5));
+        g_v=g_k ? (pv[57]/6)*g_sn : 1-min(1,pv[59])*(1-sqr(sqr((1+g_sn)*.5)));
       );
       g_px=c1x+10+(g_cw-20)*gi/299; g_py=g_k ? 430-36*min(1,max(-1,g_v)) : 370-68*g_v;
       g_k ? col_warm() : col_acc();
@@ -2371,7 +2929,7 @@ gfont(1,13);
 !g_fx_view && page==3 ? (
   heading(c1x,126,"Tube  ·  glottis to lips");
   control(25,c1x,150,"Length","%.1f cm",3,1000,1);  control(36,c2x,150,"Tract loss","%.3f",0,.3,0);
-  control(37,c1x,188,"Wall lowpass","%.0f Hz",200,18000,1);
+  control(37,c1x,188,"Wall lowpass","%.0f Hz",200,18000,1); control(248,c2x,188,"Losses per length",slider248>0?"%.2f":"off",0,1,0);
   // The tube runs top to bottom (glottis at the top, lips at the bottom): each section's height
   // is its share of the length, its width ~ sqrt(area). Beside it, one row per section in
   // fixed slots, joined to its section by a thin line: area and length share (the areas
@@ -2399,43 +2957,73 @@ gfont(1,13);
   gfont(1,13);
 );
 !g_fx_view && page==6 ? (
-  heading(c1x,128,"Jaw and tongue  ·  the shape of the mouth");
-  control(65,c1x,154,"Jaw depth",slider65>0?"%.2f":"off",0,1,0);  control(86,c2x,154,"Jaw opening","%.2f",0,1,0);
-  control(67,c1x,196,"Jaw time","%.0f ms",5,500,1);
+  heading(c1x,128,"Mouth  ·  jaw, tongue, lips, nose and soft walls");
+  control(65,c1x,154,"Mouth",slider65>0?"%.2f":"off",0,2,0);  control(86,c2x,154,"Open","%.2f",0,1,0);
+  control(67,c1x,196,"Motion time","%.0f ms",5,500,1);       control(232,c2x,196,"Lip rounding",slider232>0?"%.2f":"off",0,1,0);
   control(87,c1x,238,"Tongue",slider87<-.005?"back %.2f":slider87>.005?"front %.2f":"centre",-1,1,0);
-  heading(c1x,280,"Lips  ·  radiation");
-  control(66,c1x,306,"Mouth radius",slider66>0?"%.2f cm":"fixed",0,8,0); control(40,c2x,306,"Radiation","%.2f",0,1,0);
-  control(38,c1x,348,"Mouth reflection","%.3f",.2,.995,0);
-  slider66>0 ? (col_dim();label(c2x,348,"Mouth lowpass");rlabel(c2x+g_fw,348,"set by radius");
-    col_line();grect(c2x,367,g_fw,5);) :
-  control(39,c2x,348,"Mouth lowpass","%.0f Hz",200,18000,1);
-  // Live mouth: lip gap from the current lip area.
-  panel(c1x,388,g_fw+5,88);
-  g_lip=min(30,max(1,10*sqrt(ar[4])));
-  col_line();grect(c1x+30,430-g_lip-10,g_fw-55,10);grect(c1x+30,430+g_lip,g_fw-55,10);
-  col_ink(.15+.5*jaw_o);grect(c1x+30,430-g_lip,g_fw-55,2*g_lip);
-  col_dim();at(c1x+6,392);gfx_printf("jaw %.0f%%",100*jaw_o*(slider65>0));
-  slider66>0 ? (rlabel(c1x+g_fw+1,460,sprintf(#mfc,"> %.0f Hz",mouth_fc)););
+  control(233,c2x,238,"Wall softness",slider233>0?"%.2f":"rigid",0,1,0);
+  // Open and Lip rounding only act with the mouth on: dragging them turns it on (as the vowel pad does).
+  (drag_id==232 || drag_id==86) && slider65==0 ? setparam(65,1);
+  control(234,c1x,280,"Nasal",slider234>0?"%.2f":"closed",0,1,0); control(235,c2x,280,"Nose length","x %.2f",.25,4,1);
+  heading(c1x,322,"Lips  ·  radiation");
+  control(66,c1x,348,"Mouth radius",slider66>0?"%.2f cm":"fixed",0,8,0); control(40,c2x,348,"Radiation","%.2f",0,1,0);
+  control(38,c1x,390,"Mouth reflection","%.3f",.2,.995,0);
+  slider66>0 ? (col_dim();label(c2x,390,"Mouth lowpass");rlabel(c2x+g_fw,390,"set by radius");
+    col_line();grect(c2x,409,g_fw,5);) :
+  control(39,c2x,390,"Mouth lowpass","%.0f Hz",200,18000,1);
+  // Mouth path and Articulation (2026-11-15): compact faders; link Articulation to X, Y or Z to
+  // lay the path out on the pad or the pen.
+  slider66>0 ? (col_dim(); rlabel(c2x-8,416,sprintf(#mfc,"> %.0f Hz",mouth_fc)););
+  g_ap=floor(slider238+.5);
+  gfont(3,11); g_inline=1;
+  fader(238,c1x+58,438,g_fw-112,0,"path",g_ap==0?"off":g_ap==1?"u-a-u":g_ap==2?"m-i-a-u":g_ap==3?"m-a":g_ap==4?"i-a-u":g_ap==5?"a-o-u":g_ap==6?"n-a-ng":"u-i",0,7,6);
+  fader(237,c1x+58,462,g_fw-112,0,"articulate","%.2f",0,1,0);
+  g_inline=0; gfont(1,13);
+  // Choosing a path or moving along it turns the mouth on.
+  (drag_id==238 || drag_id==237) && slider65==0 ? setparam(65,1);
   // Vowel pad: drag for tongue (left back "u", right front "i") and jaw opening (up "a").
-  g_vx=c2x; g_vy=388; g_vw=g_fw+5; g_vh=88;
+  g_vx=c2x; g_vy=428; g_vw=g_fw+5; g_vh=48;
   g_vov=hit(g_vx,g_vy,g_vw,g_vh);
   col_mark(); label(g_vx+6,g_vy+g_vh-18,"u"); rlabel(g_vx+g_vw-6,g_vy+g_vh-18,"i"); label(g_vx+g_vw/2-4,g_vy+4,"a");
   g_vdx=g_vx+8+(g_vw-16)*(slider87+1)/2; g_vdy=g_vy+g_vh-8-(g_vh-16)*slider86;
-  slider65>0 ? (col_ink(.35); gcircle(g_vx+8+(g_vw-16)*(pv[87]+1)/2,g_vy+g_vh-8-(g_vh-16)*jaw_o,3,1););
+  // The path, drawn through the pad (tongue across, opening up; nasal points hollow).
+  g_ap>0 ? (
+    col_warm(); gi=0; loop(art_n[g_ap],
+      g_px=g_vx+8+(g_vw-16)*(art_k[art_s[g_ap]+gi*4+1]+1)/2; g_py=g_vy+g_vh-8-(g_vh-16)*art_k[art_s[g_ap]+gi*4];
+      gi ? glineto(g_px,g_py) : (gfx_x=g_px*g_s; gfx_y=g_py*g_s;);
+      gcircle(g_px,g_py,2,art_k[art_s[g_ap]+gi*4+3]<.5);
+      gfx_x=g_px*g_s; gfx_y=g_py*g_s;
+      gi+=1;
+    );
+  );
+  slider65>0 ? (col_ink(.35); gcircle(g_vx+8+(g_vw-16)*(mo_g2+1)/2,g_vy+g_vh-8-(g_vh-16)*jaw_o2,3,1););
   col_acc(); gcircle(g_vdx,g_vdy,5,1);
   press && g_vov ? (push_undo(); slider65==0 ? setparam(65,1); g_vdrag=1;);
   !down ? g_vdrag=0;
-  g_vdrag && down ? (
+  // With a path, dragging the pad moves Articulation to the nearest point of the path.
+  g_vdrag && down ? (g_ap>0 ? (
+    g_bd=1000000000; g_bt=0; gi=0; loop(art_n[g_ap]-1,
+      g_ax=g_vx+8+(g_vw-16)*(art_k[art_s[g_ap]+gi*4+1]+1)/2; g_ay=g_vy+g_vh-8-(g_vh-16)*art_k[art_s[g_ap]+gi*4];
+      g_bx=g_vx+8+(g_vw-16)*(art_k[art_s[g_ap]+gi*4+5]+1)/2; g_by=g_vy+g_vh-8-(g_vh-16)*art_k[art_s[g_ap]+gi*4+4];
+      g_sl=sqr(g_bx-g_ax)+sqr(g_by-g_ay); g_u=g_sl>0 ? min(1,max(0,((g_mx-g_ax)*(g_bx-g_ax)+(g_my-g_ay)*(g_by-g_ay))/g_sl)) : 0;
+      g_dd=sqr(g_ax+g_u*(g_bx-g_ax)-g_mx)+sqr(g_ay+g_u*(g_by-g_ay)-g_my);
+      g_dd<g_bd ? (g_bd=g_dd; g_bt=(gi+g_u)/(art_n[g_ap]-1););
+      gi+=1;
+    );
+    setparam(237,g_bt);
+  ) : (
     setparam(87,min(1,max(-1,2*(g_mx-g_vx-8)/(g_vw-16)-1)));
     setparam(86,min(1,max(0,(g_vy+g_vh-8-g_my)/(g_vh-16))));
-  );
+  ););
   g_vov ? (hover_id=-2;);
 );
 !g_fx_view && page==4 ? (
-  heading(c1x,128,"Side cavities  ·  junction between areas 2 and 3");
+  g_cj=max(0,min(3,floor(slider99+.5))); sprintf(#g_cjh,"Side cavities  ·  junction between areas %d and %d",g_cj+1,g_cj+2);
+  heading(c1x,128,#g_cjh);
   control(41,c1x,154,"Coupling","%.2f",0,2,0);       control(42,c2x,154,"Size","%.1f cm",3,300,1);
   control(43,c1x,192,"Reflection","%.4f",0,.9995,0); control(44,c2x,192,"Lowpass","%.0f Hz",100,12000,1);
   control(61,c1x,230,"Branch radiation","%.2f",0,1,0);
+  control(99,c2x,230,"Junction",g_cj==0?"areas 1-2":g_cj==1?"areas 2-3":g_cj==2?"areas 3-4":"areas 4-5",0,3,6);
   // One row per branch, like TRACT: on the left the branch leaving the junction (length to
   // scale against the longest, line weight ~ level, red open end when it radiates), then
   // its length and level faders and its pan knob.
@@ -2466,12 +3054,21 @@ gfont(1,13);
   heading(c1x,128,"Pickups  ·  sound from inside the body");
   control(45,c1x,154,"Throat mix","%.2f",0,1,0);      control(48,c2x,154,"Flow pickup","%.3f",0,1,5);
   control(46,c1x,196,"Throat filter","%.0f Hz",60,8000,1); control(47,c2x,196,"Throat Q","%.2f",.5,3,0);
+  heading(c1x,240,"Instability  ·  reed loop, junction skew");
+  control(250,c1x,266,"Reed",slider250>0?"%.2f":"off",0,1,0); control(251,c2x,266,"Reed feedback","%.2f",-5,5,0);
+  control(252,c1x,308,"Reed closing","%.2f",.1,4,1);      control(236,c2x,308,"Junction skew",slider236>0?"%.2f":"off",0,1,0);
+  heading(c1x,352,"Puff  ·  a gust of air at each call");
+  control(241,c1x,378,"Puff",slider241>0?"%.2f":"off",0,1,0); control(255,c2x,378,"Puff time","%.0f ms",20,1000,1);
 );
 !g_fx_view && page==5 ? (
   heading(c1x,128,"Stereo  ·  dynamics");
   control(62,c1x,154,"Stereo width","%.2f",0,1,0);    control(63,c2x,154,"Compression","%.2f",0,1,0);
-  panel(c1x,200,g_cw,276);
-  col_warm();trace(scope_o,c1x,204,g_cw,268,scope_n,-1,1,0);
+  control(249,c1x,196,"Tail",slider249>0?"%.0f ms":"off",0,5000,5);
+  heading(c1x,240,"Filter  ·  brightness that can follow the air");
+  control(239,c1x,266,"Filter cutoff",slider239>=19999.5?"off":"%.0f Hz",40,20000,1); control(240,c2x,266,"Resonance","%.2f",0,1,0);
+  control(254,c1x,308,"Follows pressure",slider254>0?"%.2f":"off",0,1,0);
+  panel(c1x,352,g_cw,124);
+  col_warm();trace(scope_o,c1x,356,g_cw,116,scope_n,-1,1,0);
 );
 // Custom rack controls edit saved state, with one local undo step per gesture.
 function fx_name(t) (t==1?"Ring Mod":t==2?"Flanger":t==3?"Chorus":t==4?"Delay":t==5?"Reverb":t==6?"Saturation":t==8?"Group Delay":t==9?"Curve Volume":t==10?"Convolver":t==11?"Resonance Suppressor":"+ Add effect");
@@ -2798,20 +3395,26 @@ function param_help(id) (
   id==53 ? "Damping of the supply resonance. Low: ringing, long wobble. High: smooth sag." :
   id==54 ? "Second fold pair sharing pressure and tract, like the other side of a bird's syrinx. Size relative to voice 1; 0 is off. Voice interaction sets how strongly it couples to voice 1." :
   id==55 ? "Pitch of voice 2 relative to voice 1, in semitones. Non-integer intervals give two independent lines; small offsets beat." :
-  id==56 ? "Average tremor rate. Bird trills: about 20-40 Hz. Rough, rhythmic pulsing: about 10-25 Hz." :
-  id==57 ? "Tension modulation depth in semitones: vibrato and trills. The folds and tract respond nonlinearly, so it is not a plain vibrato." :
-  id==58 ? "Random variation of tremor rate and depth. 0: clockwork. 0.5-1: organic and uneven." :
+  id==56 ? "Pulses per second, from a slow muscle tremor to an audio-rate buzz. 3-40 Hz: trills, rough pulsing, gurgles. Above about 50 Hz the air pulses become a second pitch: near the folds' pitch they lock or beat, far from it they split it; with the folds closed and the Reed loop on they are the voice's own pitch (buzzing, electric, insect-like). Link it to Y to play it from the pad." :
+  id==57 ? "Tension modulation depth in semitones: vibrato and trills at low rates, a rough, growling FM at audio rates. The folds and tract respond nonlinearly, so it is not a plain vibrato. Heard at once even when small." :
+  id==58 ? "Random variation of pulse rate and depth. 0: clockwork. 0.5-1: organic and uneven. It is a share of each cycle up to 20 Hz and fades above, so a buzz gets only a slight jitter at the default and turns rough near 1." :
   id==60 ? "How strongly the two fold pairs interact: shared aerodynamic load, tissue coupling between them, and a shared tremor. 0: independent sides. 1: strongly coupled; close intervals pull into lock, others make sidebands." :
   id==61 ? "The open ends of the five side branches radiate too, through a highpass: their own resonances join the mouth sound. Scales with Coupling; 0 at Coupling 0. Output only: it does not act back on the folds." :
   id==62 ? "Different left and right mixes: odd branches lean left, even ones right, and the body pickup sits opposite the mouth. 0: identical mono channels. Strongest with Branch radiation up." :
   id==63 ? "Linked compressor before the soft clip. Quiet passages come up and loud ones go down, around a fixed level: denser, more even calls. 0: off." :
-  id==86 ? "How far the jaw opens with a call (with Jaw depth above 0). Closed: lips nearly shut, front narrow, back wide, sound muffled and quieter (\"mm\", \"oo\"). Open: lips and front wide, back narrower, bright and loud (\"aa\"). The vowel pad below sets it together with Tongue." :
-  id==87 ? "Tongue position. Back: the middle of the tube narrows and the front widens, low second formant (\"oo\", \"oh\"). Front: the back widens and the front narrows, high second formant (\"ee\"). Works without the jaw. Audible best on low voices, where the harmonics are dense enough to show the formants." :
-  id==65 ? "Turns the jaw on and sets how much it reshapes the mouth. The radiated sound follows the lips too: quieter and darker as they close. Off: the tube stays as set (Tongue still works)." :
+  id==86 ? "How far the jaw opens with a call (with Mouth above 0). Closed: lips nearly shut, low first formant, dark (\"mm\", \"oo\"). Open: wide front, narrow throat, high first formant, bright (\"aa\"). Link it to Y or Z to articulate while playing. The vowel pad below sets it together with Tongue." :
+  id==87 ? "Tongue position. Back: low second formant, dark (\"oo\", \"oh\"). Front: high second formant, bright and nasal-sounding (\"ee\", \"ae\"). With Mouth above 0 it moves like the jaw (Motion time); with Mouth off it reshapes the tube the old way. Audible best on low voices, where the harmonics are dense." :
+  id==65 ? "Turns the articulated mouth on and sets how strongly it reshapes the tube (on top of the creature's own areas, at any size). 1: a natural mouth; up to 2: exaggerated, creature-like (17 cm: Open moves the first formant from about 100 to 870 Hz, Tongue the second from 580 to 2000 Hz). Lip rounding lowers them all; the jaw opens with each call and closes on release, and the lips close with it. The mouth changes the colour, not the level (Mouth radius lets the lip opening set the radiation too). Off: the tube stays as set (Tongue still works the old way)." :
+  id==232 ? "off: plain lips. Up: the lips round and push forward (the tube up to 12% longer, the opening much narrower): every formant drops, the sound gets hollow and hooting (\"oo\", owls, doves, howls). With Mouth above 0; it moves at Motion time." :
+  id==233 ? "rigid: hard walls, the tube rings like a pipe. Up: the walls yield like flesh (mass, spring and damping, as measured on human tissue; at 1 three times softer): the low resonances widen and stop ringing, a closed mouth's first formant rises, and part of the wall motion radiates through the skin, heard most when the lips close. Takes the tube from pipe to body." :
+  id==238 ? "off: Open, Tongue, Lip rounding and Nasal are set by their faders. A path: an ordered row of mouth positions (m = lips shut with the nose open, n and ng = nasal, i, a, o, u), drawn on the vowel pad; Articulation moves along it and sets those four (with Mouth above 0; the mouth gets there at Motion time). Link Articulation to Y, X or Z to lay the path out on the pad or the pen: one gesture says \"mi-a-u\"." :
+  id==237 ? "Where the mouth is along the chosen path, start (0) to end (1). Link it (right-click) to Y, X or the pen pressure to articulate while playing; with the vowel pad, drag along the drawn path. With Mouth path off it does nothing." :
+  id==234 ? "closed: the voice leaves through the mouth only. Up: the velum opens a port into the nose, a lossy tube that radiates at the nostrils: nasal resonances and antiresonances (dips) colour the sound, hollow, honking or snorting; with the mouth shut (Open low, Lip rounding up) the voice comes out of the nose as a hum, about 9 dB below an open mouth." :
+  id==235 ? "Length of the nose as a share of the tract (x 1 = 0.65 of it, as in mammals): short for a snout, long for a trunk (low, honking nasal resonances). Acts with Nasal above 0." :
   id==66 ? "Lip radius at Area 5 = 1, in cm; the lip area scales it. Sets where sound stops reflecting and starts radiating (about 3.6 kHz at 1.5 cm). Small: ringing, thin, quieter. Large: open, warm, damped formants. 0: fixed (Mouth lowpass and the fixed load)." :
-  id==67 ? "How fast the jaw opens at the start of a call (closing takes 1.5 times longer). Short: snappy, beak-like. Long: slow, wide mouth sweeps." :
+  id==67 ? "How fast the mouth moves: the jaw at the start and end of each call (closing takes 1.5 times longer) and Tongue and Lip rounding when they change, like a muscle (no jumps). Short: snappy, beak-like. Long: slow, wide sweeps." :
   id==68 ? "How much Y decides the opening. 0: the jaw opens fully with every call. 1: only high Y opens it fully, low Y keeps it nearly shut." :
-  id==69 ? "Shape of the tremor cycle. 1: smooth wobble. Lower: each cycle becomes a short burst (fast attack, decay) followed by silence, with the pitch rising and falling inside it and the jaw opening with it. With Pressure depth 1 and a low Fold Hz: staccato gluk-gluk gurgles." :
+  id==69 ? "Shape of each pulse. 1: smooth. Lower: a short burst (fast attack, decay) then a gap, with the pitch rising and falling inside it; below 40 Hz the jaw opens with it. With Pressure depth 1 and a low Fold Hz: staccato gluk-gluk gurgles; at audio rates a sharper, brighter buzz." :
   id==70 ? "A second voice driven by the airflow, like a whistle: it sings at its own pitch while the folds keep theirs, and the two pull on each other (sidebands, an uneven inner vibration). With Whistle pitch on tube it is the tube's own resonance and starts above a threshold (about 0.5); with a set pitch it fades in gradually. X moves it, Y the folds." :
   id==71 ? "From 10 Hz (a slow inner beat) to 4 kHz. tube: the whistle is the tube's own resonance (set by Length and X). A frequency: the whistle gets its own resonator at that pitch (X still moves it), fades in smoothly with Whistle and couples into the tube. The rate of the inner vibration is the distance between this pitch and the nearest fold harmonic. Double-click: back to tube." :
   id==100 ? "With the pressure axis on Z: how much pen pressure drives the air. 1: the air drive follows the pressure (Pressure is the maximum, a light touch is soft). 0: the pen only plays the pad and the maps; the air is as with the mouse." :
@@ -2820,7 +3423,19 @@ function param_help(id) (
   id>=74 && id<=85 && (id-74)%3==0 ? "Which pad axis drives this route: X (left to right) or Y (bottom to top). Click to switch. The smoothed pad position is used, also while Play loops a gesture." :
   id>=74 && id<=85 && (id-74)%3==1 ? "The parameter this route moves, grouped like the tabs. The pad moves it around its own fader position; the fader shows the moving value as a red tick. Mouth opening adds to the jaw (needs Jaw depth in MOUTH)." :
   id>=74 && id<=85 ? "How far the route moves its target: plus or minus this share of the fader's travel at the pad edges, zero in the middle. Negative: reversed. Routes to the same target add up." :
-  id==59 ? "Pressure pulsing depth. Near 1 the pressure drops between pulses: the folds stop and restart each cycle, giving rhythmic, irregular pulses (best with pressed folds)." :
+  id==248 ? "off: Tract loss and Wall lowpass act once per section, and the cavities' Reflection and Lowpass once per round trip: long tubes ring like pipes, short ones lose their upper resonances. 1: they act per centimetre (no change at Length 8 cm and Size 14 cm), and Tract loss sets the least width of every tube resonance at any size: 0.030 is about 40 Hz." :
+  id==249 ? "How long the output stays open after release. off: it closes with Release. Longer: the pressure still falls with Release, but the voice is heard ending by itself: the sagging pitch, the last pulses, the tube and the air sac ringing out. A new call during the tail starts over it." :
+  id==236 ? "off: every junction of the tube scatters as physics says. Up: each junction's returning wave uses a coefficient moved towards that of the junction two places away, so the tube gains or loses energy depending on its shape: rougher, ringing, sometimes whistling. The energy it gains comes from the air: it grows with the breath and stops without it. Acts only on uneven areas." :
+  id==241 ? "off: a call starts cleanly. Up: each call starts with a gust of air, a burst of pressure and noise (coloured by Noise cutoff in AIR) and a hiss at the glottis, decaying over Puff time. It kicks the folds and the reed: breathy, spitting or snorting attacks, sometimes a rough onset before the voice settles." :
+  id==255 ? "How long the Puff gust lasts (its decay time). Short: a click of air, a spit. Long: a breathy swell that the voice grows out of." :
+  id==239 ? "off: no output filter. Lower: a 4-pole lowpass on the output, after the whole body. With Follows pressure it opens with the air drive (pen pressure)." :
+  id==240 ? "Resonant peak at the Filter cutoff: 0 is smooth, near 1 it rings and whistles at the cutoff." :
+  id==254 ? "off: the cutoff stays where it is set. Up: it moves with the air drive, at 1 fully (closed with no air, at the set cutoff at full drive): pressing the pen opens the sound." :
+  id==99 ? "Where the five side branches join the tube. Areas 2-3 (the default): near the glottis, they pull on the folds. Areas 4-5: near the lips, they act like nasal or mouth cavities and their open ends radiate beside the mouth." :
+  id==250 ? "off: the glottis is a closed end and only the folds drive the tube. Up: a reed replaces that much of the glottal reflection, an active loop in parallel with the folds. With the folds it pulls, locks and breaks their pitch (subharmonics, jumps); with the folds closed (Rest opening below 0) it can sing alone at the tube's resonances." :
+  id==251 ? "How much of the wave returning to the glottis drives the reed. Negative: inverted, most useful from -1 to -3.6; stronger values make the loop gain energy: rattles, subharmonics, regime jumps (the reed beating shut keeps them bounded). Positive: it reinforces the closed end. Acts only with Reed above off." :
+  id==252 ? "Pressure difference that shuts the reed. Between half of it and all of it, more pressure lets less air through and the loop can sing on its own at the tube's resonances (with Pressure 1, Reed closing about 0.8-1.5); lower: the reed beats shut; higher: it stays open and passes the feedback. Acts only with Reed above off." :
+  id==59 ? "How strongly the pulses chop the air. The mean pressure stays the same, so narrower pulses (Pulse width) hit harder. At low rates near 1 the folds stop and restart each cycle (rhythmic, irregular pulses, best with pressed folds); at audio rates a buzz." :
   "";
 );
 function tab_help(n) (
@@ -2828,12 +3443,12 @@ function tab_help(n) (
   n==0 ? "Two masses per fold. Fold Hz sets the pitch, Asymmetry splits the sides into breaks, tissue settings shape the pulses, Voice 2 adds a second pair. Hover a fader bar to hear a value, click to keep it. Birds: Fold Hz 2-5 kHz, Length 4-8 cm." :
   n==1 ? "The air that drives the folds. Pressure, Rest opening (closure) and Coupling decide whether and how the folds start; the air sac is a springy supply drained by the flow, which sags and wobbles under load. Whistle lets the air make the tube sing too." :
   n==2 ? "How a performance plays the model. The pressure axis carries the air drive (Z: pen pressure, falling back to Y with the mouse). Every other parameter can be linked to an axis: right-click its fader. Here: all the links, their ranges and curves. Defaults: Y pitch, X length and area shapes, Y jaw opening." :
-  n==7 ? "Muscle-like modulation of tension and pressure. Pulse width below 1 turns each cycle into a burst and a gap. Rough pulsing: Pressure depth 0.6-1 at 15-30 Hz with Rest opening around -0.03 (AIR). Staccato gurgles: Pulse width 0.3, low Fold Hz." :
+  n==7 ? "Pulses on the tension and on the air, from a slow muscle tremor (trills, rough pulsing, gurgles) to an audio-rate buzz that becomes a second pitch. Pulse width below 1 turns each cycle into a burst and a gap. Rough pulsing: Pressure depth 0.6-1 at 15-30 Hz with Rest opening around -0.03 (AIR). Buzz: Pressure depth 0.5-1 from 50 Hz up; with the folds closed and the Reed loop on (THROAT) the buzz is the voice." :
   n==3 ? "Five-section tube from the glottis (left) to the lips (right). Length sets formant spacing, the areas shape the formants, X morph sets how X changes each area. The dice draws a plausible tube: two vowel shapes, X moving from one to the other, length from the pitch. The lips and the jaw are in the MOUTH tab." :
-  n==6 ? "The shape of the mouth. The jaw opens with each call and closes on release, moving the first formant, the level and the brightness; the tongue moves the second formant; the vowel pad sets both. Mouth radius makes the lip size decide how much sound escapes: small mouths ring and sound thin, large ones open and direct." :
-  n==4 ? "Five side branches at the junction between areas 2 and 3. They return pressure into the tube and act back on the folds: extra resonances, cancellations, ringing. Size scales all branch lengths; Branch radiation lets their open ends sound too." :
-  n==9 ? "Sound picked up inside the body, mixed into what the mouth radiates. Throat: a resonant lowpass of the pressure at the glottis (mix, cutoff, resonance). Flow pickup: the glottal flow derivative, silent while the folds are closed." :
-  "Stereo and dynamics. Stereo width splits the branches left and right; Compression evens out the level. The trace shows the output. Output level is at the bottom of the window. Not drawn by the dice.";
+  n==6 ? "The mouth, on top of the creature's own tube, at any size. Open (the jaw, opening with each call and closing on release) moves the first formant, the level and the brightness; Tongue moves the second; Lip rounding lowers them all (hoots, howls); all three move like muscles at Motion time, so linking them to the pad or the pen articulates the call. Wall softness turns the tube from a pipe into flesh: wider, less ringing resonances, also in the side cavities, and a hum through the skin when the lips close. Mouth radius makes the lip size decide how much sound escapes. Nasal opens the velum into the nose (Nose length: snout to trunk): nasal colour, and a hum through the nostrils when the mouth shuts. A Mouth path with Articulation turns one fader (link it to the pad or the pen) into a whole articulation, such as m-i-a-u." :
+  n==4 ? "Five side branches at one junction of the tube (Junction: areas 2-3 by default, 4-5 near the lips). They return pressure into the tube and act back on the folds: extra resonances, cancellations, ringing. Size scales all branch lengths; Branch radiation lets their open ends sound too." :
+  n==9 ? "Sound picked up inside the body, mixed into what the mouth radiates (Throat: a resonant lowpass of the pressure at the glottis; Flow pickup: the glottal flow derivative). Instability: the reed loop, an active nonlinear glottal end beside the folds (alone with the folds closed), and Junction skew, an uneven tube that gains energy. Puff: a gust at the start of each call. Not drawn by Random voice when locked." :
+  "Stereo, dynamics and the output filter. Stereo width splits the branches left and right; Compression evens out the level; the Filter can open with the air drive. The trace shows the output. Output level is at the bottom of the window. Not drawn by the dice.";
 );
 // Tract Convolver uses this lower space for its IR controls.
 !(g_fx_view && page==3 && g_fx_t==10) ? (
@@ -2847,19 +3462,29 @@ g_link_edit>0 && !lk_a[g_link_edit]?g_link_edit=0;
 g_link_edit>0 ? (
   col_text();sprintf(#g_link_title,"%s · %s",tgt_name(g_link_edit),axis_name(lk_a[g_link_edit]-1));label(hx+8,hy+7,#g_link_title);
   iconbutton(hx+hw-28,hy+3,24,20,2,1)?(g_link_edit=0;g_link_drag=0;);
-  gfont(3,11);gi=0;loop(g_link_edit>0?3:0,
-    g_link_y=hy+35+gi*25;g_link_x=hx+65;g_link_w=hw-150;
-    g_link_v=gi==0?lk_lo[g_link_edit]:gi==1?lk_hi[g_link_edit]:lk_c[g_link_edit];
-    col_dim();label(hx+8,g_link_y-4,gi==0?"From":gi==1?"To":"Curve");
+  // An LFO link: From and To stay on the fader; here the top rate, the irregularity and how
+  // depth and speed follow the air (shape, and inv to invert it).
+  // Rows: Top rate, Irregular, Depth (+inv), Speed (+inv); 20 px apart so four fit.
+  g_lfo=lk_a[g_link_edit]==4;
+  gfont(3,11);gi=0;loop(g_link_edit>0?(g_lfo?4:3):0,
+    g_link_y=g_lfo ? hy+33+gi*20 : hy+35+gi*25;g_link_x=hx+65;g_link_w=hw-(g_lfo && gi>1 ? 210 : 150);
+    g_link_v=g_lfo ? (gi==0?lk_c[g_link_edit]:gi==1?2*lk_g[g_link_edit]-1:gi==2?lk_d[g_link_edit]:lk_e[g_link_edit]) : (gi==0?lk_lo[g_link_edit]:gi==1?lk_hi[g_link_edit]:lk_c[g_link_edit]);
+    g_lfo && gi>1 ? (g_link_f=g_link_v>2; g_link_v-=g_link_f*4;);
+    col_dim();label(hx+8,g_link_y-4,g_lfo ? (gi==0?"Top rate":gi==1?"Irregular":gi==2?"Depth":"Speed") : gi==0?"From":gi==1?"To":"Curve");
     col_line();grect(g_link_x,g_link_y+2,g_link_w,2);col_warm();grect(g_link_x+g_link_w*(g_link_v+1)/2-1,g_link_y-2,2,10);
-    gi<2 ? (
+    g_lfo ? (
+      gi==0 ? (g_link_hz=lfo_hz(g_link_v); sprintf(#g_link_value,g_link_hz<10 ? "%.2f Hz" : g_link_hz<100 ? "%.1f Hz" : "%.0f Hz",g_link_hz);) :
+      gi==1 ? (lk_g[g_link_edit]<.0005 ? strcpy(#g_link_value,"off") : sprintf(#g_link_value,"%.2f",lk_g[g_link_edit]);) :
+      sprintf(#g_link_value,g_link_v<-.05 ? "log %.2f" : g_link_v>.05 ? "exp %.2f" : "linear",abs(g_link_v));
+      gi>1 ? (tbutton(g_link_x+g_link_w+14,g_link_y-6,40,17,"inv",1,g_link_f,1) ? (push_undo(); lk_val(g_link_edit,5+gi,0);););
+    ) : gi<2 ? (
       g_link_u=f_v2u(slider(g_link_edit),tlo[g_link_edit],thi[g_link_edit],tlg[g_link_edit]);
       sprintf(#g_link_value,"%.4g",f_u2v(min(1,max(0,g_link_u+g_link_v)),tlo[g_link_edit],thi[g_link_edit],tlg[g_link_edit]));
     ) : sprintf(#g_link_value,"%+.2f",g_link_v);
     col_text();rlabel(hx+hw-8,g_link_y-4,#g_link_value);
     g_ov=hit(g_link_x-3,g_link_y-7,g_link_w+6,20);
     press && g_ov?(push_undo();g_link_drag=gi+1;);
-    down && g_link_drag==gi+1?lk_val(g_link_edit,gi+2,max(-1,min(1,2*(g_mx-g_link_x)/g_link_w-1)));
+    down && g_link_drag==gi+1?lk_val(g_link_edit,g_lfo ? (gi==0 ? 4 : gi==1 ? 9 : 3+gi) : gi+2,max(-1,min(1,2*(g_mx-g_link_x)/g_link_w-1)));
     gi+=1;
   );gfont(1,13);
 ) : g_cv_on ? (
@@ -2923,7 +3548,7 @@ g_link_edit>0 ? (
   col_dim();wraptext(hx+8,hy+25,hw-16,hy+hh2-15,"On: resting the pointer on a fader's bar plays the value under it, and leaving restores the previous one; click to keep it. Off: faders change only when you click or drag. Saved with the project.");
 ) : hit(px,py,pw,ph) ? (
   col_acc();label(hx+8,hy+7,tb_owned ? (slider247>=.5 ? "XY pad  ·  trackpad" : "XY pad  ·  the pen plays it") : "XY pad");
-  col_dim();wraptext(hx+8,hy+25,hw-16,hy+hh2-15,tb_owned && slider247>=.5 ? "Hold Option to use the full trackpad: one finger sets X/Y, pressing sets Z. Release Option or press Escape to restore the pointer. Each gesture records its pressure. Lift all fingers before starting another gesture." : tb_owned ? "The pen is on: it plays the pad and the mouse cannot. X and Y cover the whole tablet; pen pressure sets the air drive. Each pen gesture is recorded for Play, with its pressure. Turn the pen off (pen icon) to play with the mouse again." : "Hold and move to play and record a gesture. Right-click controls to assign X/Y links. Shift-left-drag crops their current ranges to the selected area, then spreads those ranges over the whole pad (Undo available; Z unchanged). Wheel zooms, right-drag pans, FIT resets the view.");
+  col_dim();wraptext(hx+8,hy+25,hw-16,hy+hh2-15,tb_owned && slider247>=.5 ? "Hold Option to use the full trackpad: one finger sets X/Y, pressing sets Z. Release Option or press Escape to restore the pointer. Each gesture records its pressure. Lift all fingers before starting another gesture." : tb_owned ? "The pen is on: it plays the pad and the mouse cannot. X and Y cover the whole tablet; pen pressure sets the air drive. Each pen gesture is recorded for Play, with its pressure. Turn the pen off (pen icon) to play with the mouse again." : "Hold and move to play and record. Right-click controls to assign links. Shift-drag crops X/Y ranges. Shift+Option/Alt-drag expands them: the current ranges fit inside the rectangle. Changes apply on release; Esc cancels, Undo restores. Z stays unchanged. Wheel zooms, right-drag pans, FIT resets.");
 ) : hit(g_undo_c-13.75,19.25,g_tool_pitch+27.5,27.5) ? (
   col_acc();label(hx+8,hy+7,"UNDO / REDO  (Cmd/Ctrl+Z, Shift+Cmd/Ctrl+Z)");
   col_dim();wraptext(hx+8,hy+25,hw-16,hy+hh2-15,"Steps back and forth through parameter changes made in this window (clicks, drags, double-click resets) and recorded pad gestures: up to 100 steps. Hover previews are not steps until you click.");
@@ -2955,7 +3580,7 @@ g_link_edit>0 ? (
   col_dim();wraptext(hx+8,hy+25,hw-16,hy+hh2-15,"Draws new values for this tab that make sense together and with the rest, even when its padlock is closed: the air so the folds can start, the pitch from the tract length, sizes from the pitch. If the voice is playing and the folds stay still, it corrects the air a few times. One undo step.");
 ) : g_rv || g_ra_over ? (
   col_acc();label(hx+8,hy+7,"Random voice");
-  strcpy(#rvh,"0% keeps the current sound; 100% uses Loon's original coherent recipe, with tuned ranges and relationships between size, pitch and air pressure. Click or drag the percentage to edit it. Section dice stay at full strength. ");
+  strcpy(#rvh,"0% keeps the current sound; 100% draws a whole creature from one of eight families (classic, tiny, giant, growler, alien, breathy, reed, strange tube) with tuned relationships between size, pitch and air pressure. Reed creatures need THROAT unlocked. Click or drag the percentage to edit it. Section dice stay at full strength. ");
   g_lc=0; gi=0; loop(g_tab_count, g_pg=tab_page(gi); locked(g_pg) ? (strcat(#rvh,g_lc ? ", " : "Locked: "); strcat(#rvh,tab_name(g_pg)); g_lc+=1;); gi+=1;);
   strcat(#rvh,g_lc ? ". One undo step." : "Nothing locked. One undo step.");
   col_dim();wraptext(hx+8,hy+25,hw-16,hy+hh2-15,#rvh);

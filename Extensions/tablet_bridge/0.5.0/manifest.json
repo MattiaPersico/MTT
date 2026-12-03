@@ -1,0 +1,13 @@
+{
+  "version": "0.5.0",
+  "source_sha256": "8b97bf3d2cd6c6a1bc3df44b1f5167584dfbb2592c634b27dd7e91a8ad525f0d",
+  "files": {
+    "LICENSE.GPL-3.0": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+    "LICENSE.LGPL-3.0": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118",
+    "README.md": "228e2d7f224110d7aae73fd6482d3ff88c0cb4065fc8edb6d0f23f07a2f64076",
+    "THIRD_PARTY_NOTICES.md": "c31c6fda5cd43e0c8c4d94409361187fbd9dfc727bf4c354113003c6b2f4c5d6",
+    "mtt_input_bridge-source.zip": "8b97bf3d2cd6c6a1bc3df44b1f5167584dfbb2592c634b27dd7e91a8ad525f0d",
+    "reaper_tablet_bridge-arm64.dylib": "e7a5551bd5b80ea5ec6fb23c4cfba11b3a36b0dcb86bc4de6d07a2edcffcd027",
+    "reaper_tablet_bridge-x86_64.dylib": "8a99dbbca50eed173b61affffe01d1fc9ffd184c731623357e3bc175b5d15b5a"
+  }
+}

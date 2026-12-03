@@ -90,7 +90,7 @@
   </category>
   <category name="Loon">
     <reapack name="mtt_loon.jsfx" type="effect" desc="MTT Loon">
-      <version name="0.36" author="Mattia Persico" time="2026-11-05T17:16:07Z">
+      <version name="0.37" author="Mattia Persico" time="2026-12-03T08:36:12Z">
           <source file="Chiaro.png">https://raw.githubusercontent.com/MattiaPersico/MTT/main/Effects/mtt_loon/Chiaro.png</source>
           <source file="Scuro.png">https://raw.githubusercontent.com/MattiaPersico/MTT/main/Effects/mtt_loon/Scuro.png</source>
           <source file="loon.png">https://raw.githubusercontent.com/MattiaPersico/MTT/main/Effects/mtt_loon/loon.png</source>
@@ -119,6 +119,20 @@
   </category>
   <category name="Input Bridge">
     <reapack name="mtt_input_bridge.ext" type="extension" desc="MTT Input Bridge">
+      <version name="0.5.0" author="Mattia Persico" time="2026-12-03T08:36:05Z">
+        <source platform="darwin-arm64" file="reaper_tablet_bridge-arm64.dylib" hash="1220e7a5551bd5b80ea5ec6fb23c4cfba11b3a36b0dcb86bc4de6d07a2edcffcd027">https://raw.githubusercontent.com/MattiaPersico/MTT/main/Extensions/tablet_bridge/0.5.0/reaper_tablet_bridge-arm64.dylib</source>
+        <source platform="darwin-arm64" file="mtt-licenses/tablet_bridge/THIRD_PARTY_NOTICES.md" hash="1220c31c6fda5cd43e0c8c4d94409361187fbd9dfc727bf4c354113003c6b2f4c5d6">https://raw.githubusercontent.com/MattiaPersico/MTT/main/Extensions/tablet_bridge/0.5.0/THIRD_PARTY_NOTICES.md</source>
+        <source platform="darwin-arm64" file="mtt-licenses/tablet_bridge/LICENSE.LGPL-3.0" hash="1220e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118">https://raw.githubusercontent.com/MattiaPersico/MTT/main/Extensions/tablet_bridge/0.5.0/LICENSE.LGPL-3.0</source>
+        <source platform="darwin-arm64" file="mtt-licenses/tablet_bridge/LICENSE.GPL-3.0" hash="12203972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986">https://raw.githubusercontent.com/MattiaPersico/MTT/main/Extensions/tablet_bridge/0.5.0/LICENSE.GPL-3.0</source>
+        <source platform="darwin-arm64" file="mtt-licenses/tablet_bridge/README.md" hash="1220228e2d7f224110d7aae73fd6482d3ff88c0cb4065fc8edb6d0f23f07a2f64076">https://raw.githubusercontent.com/MattiaPersico/MTT/main/Extensions/tablet_bridge/0.5.0/README.md</source>
+        <source platform="darwin-arm64" file="mtt-licenses/tablet_bridge/mtt_input_bridge-source.zip" hash="12208b97bf3d2cd6c6a1bc3df44b1f5167584dfbb2592c634b27dd7e91a8ad525f0d">https://raw.githubusercontent.com/MattiaPersico/MTT/main/Extensions/tablet_bridge/0.5.0/mtt_input_bridge-source.zip</source>
+        <source platform="darwin64" file="reaper_tablet_bridge-x86_64.dylib" hash="12208a99dbbca50eed173b61affffe01d1fc9ffd184c731623357e3bc175b5d15b5a">https://raw.githubusercontent.com/MattiaPersico/MTT/main/Extensions/tablet_bridge/0.5.0/reaper_tablet_bridge-x86_64.dylib</source>
+        <source platform="darwin64" file="mtt-licenses/tablet_bridge/THIRD_PARTY_NOTICES.md" hash="1220c31c6fda5cd43e0c8c4d94409361187fbd9dfc727bf4c354113003c6b2f4c5d6">https://raw.githubusercontent.com/MattiaPersico/MTT/main/Extensions/tablet_bridge/0.5.0/THIRD_PARTY_NOTICES.md</source>
+        <source platform="darwin64" file="mtt-licenses/tablet_bridge/LICENSE.LGPL-3.0" hash="1220e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118">https://raw.githubusercontent.com/MattiaPersico/MTT/main/Extensions/tablet_bridge/0.5.0/LICENSE.LGPL-3.0</source>
+        <source platform="darwin64" file="mtt-licenses/tablet_bridge/LICENSE.GPL-3.0" hash="12203972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986">https://raw.githubusercontent.com/MattiaPersico/MTT/main/Extensions/tablet_bridge/0.5.0/LICENSE.GPL-3.0</source>
+        <source platform="darwin64" file="mtt-licenses/tablet_bridge/README.md" hash="1220228e2d7f224110d7aae73fd6482d3ff88c0cb4065fc8edb6d0f23f07a2f64076">https://raw.githubusercontent.com/MattiaPersico/MTT/main/Extensions/tablet_bridge/0.5.0/README.md</source>
+        <source platform="darwin64" file="mtt-licenses/tablet_bridge/mtt_input_bridge-source.zip" hash="12208b97bf3d2cd6c6a1bc3df44b1f5167584dfbb2592c634b27dd7e91a8ad525f0d">https://raw.githubusercontent.com/MattiaPersico/MTT/main/Extensions/tablet_bridge/0.5.0/mtt_input_bridge-source.zip</source>
+      </version>
       <version name="0.3.1" author="Mattia Persico" time="2026-10-23T10:50:40Z">
         <source platform="darwin-arm64" file="reaper_tablet_bridge-arm64.dylib" hash="1220d15469f4dede884c6232cfba1dbefea3cbe66601ba1a85b574171c88bad8a84d">https://raw.githubusercontent.com/MattiaPersico/MTT/main/Extensions/tablet_bridge/0.3.1/reaper_tablet_bridge-arm64.dylib</source>
         <source platform="darwin-arm64" file="mtt-licenses/tablet_bridge/THIRD_PARTY_NOTICES.md" hash="1220ef37c81c4029b6a61e1d96224e28c114a6ede093ca9e947c30152d5c4db9433d">https://raw.githubusercontent.com/MattiaPersico/MTT/main/Extensions/tablet_bridge/0.3.1/THIRD_PARTY_NOTICES.md</source>
