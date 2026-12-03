@@ -134,14 +134,17 @@ local function main()
         reaper.SetMediaItemTakeInfo_Value(take, "D_VOL", src_vol)
         reaper.SetMediaItemTakeInfo_Value(take, "D_PITCH", src_pitch)
         reaper.SetMediaItemTakeInfo_Value(take, "D_PLAYRATE", src_playrate)
-        cumulative = cumulative + len
+        -- the source advances by the item length times the playrate (D_STARTOFFS is in
+        -- source seconds, D_LENGTH in project seconds)
+        cumulative = cumulative + len * src_playrate
       end
 
       reaper.DeleteTrackMediaItem(o.tr, src)
     end
   end
 
-  reaper.Undo_EndBlock("Mirror item edits", -1)
+  reaper.Undo_EndBlock2(proj, "Mirror item edits", -1)
+  reaper.UpdateArrange()
 end
 
 main()

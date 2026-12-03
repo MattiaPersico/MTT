@@ -5,24 +5,23 @@ if nSelectedMediaItems == 0 then
     return
 end
 
+reaper.Undo_BeginBlock()
+
 for i = 0, nSelectedMediaItems - 1 do
 
     local selectedItem = reaper.GetSelectedMediaItem(0, i)
 
     local activeTake = reaper.GetActiveTake(selectedItem)
 
-    local source = reaper.GetMediaItemTake_Source(activeTake)
+    -- an empty item has no take to mark; a top-level track has no folder to measure from
+    local track = reaper.GetMediaItem_Track(selectedItem)
+    local parentTrack = activeTake and reaper.GetParentTrack(track)
 
-    local sourceName = reaper.GetMediaSourceFileName(source)
-
-    --if sourceName == "" then
-        local track = reaper.GetMediaItem_Track(selectedItem)
+    if parentTrack then
 
         local itemStartPos = reaper.GetMediaItemInfo_Value(selectedItem, "D_POSITION")
 
         local itemEndPos = reaper.GetMediaItemInfo_Value(selectedItem, "D_LENGTH") + itemStartPos
-
-        local parentTrack = reaper.GetParentTrack(track)
 
         while true do
             local nextParentTrack = reaper.GetParentTrack(parentTrack)
@@ -53,6 +52,9 @@ for i = 0, nSelectedMediaItems - 1 do
 
             end
         end
-    --end
+    end
 
 end
+
+reaper.Undo_EndBlock("Write position relative to folder item as take marker", -1)
+reaper.UpdateArrange()

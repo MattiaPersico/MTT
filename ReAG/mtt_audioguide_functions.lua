@@ -440,7 +440,8 @@ function magf.updatePythonPath(paths_file, new_python_path) -- aggiorna il path 
   local foundPythonLine = false
 
   -- Legge il file e memorizza le linee
-  for line in io.lines(paths_file) do
+  for file_line in io.lines(paths_file) do
+      local line = file_line
       if line:match("^python%s*=") then
           -- Sostituisce il percorso di Python con il nuovo percorso
           line = "python = '" .. new_python_path .. "'"
@@ -1078,7 +1079,8 @@ function magf.concatenation( target_item , corpus_items, -- Avvia la concatenazi
   si_min_overlap_enabled,
   si_max_overlap,
   si_max_overlap_enabled,
-  debug_mode
+  debug_mode,
+  target_audio_path -- the file AudioGuide reads as target (magf.prepareTargetFile); nil = the take's source
  ) 
 
 
@@ -1088,7 +1090,7 @@ local start_time = reaper.GetMediaItemTakeInfo_Value(reaper.GetActiveTake(target
 
 local end_time = start_time + reaper.GetMediaItemInfo_Value(target_item, 'D_LENGTH')
 
-local source_filename = reaper.GetMediaSourceFileName(source)
+local source_filename = target_audio_path or reaper.GetMediaSourceFileName(source)
 
 local rpp_path = reaper.GetProjectPath() .. '/'..mgf.removeExtension(mgf.removePath(target_filename))..'.RPP'
 
@@ -1146,16 +1148,15 @@ search_sequence,
 si_section,
 rpp_path)
 
-command = python .. ' ' .. concatenate_path .. ' ' .. option_file
-
+-- The caller runs it as a background job (magf.startJob).
+local command = magf.shq(python) .. ' ' .. magf.shq(concatenate_path) .. ' ' .. magf.shq(option_file)
 
 if debug_mode then
   reaper.ShowMessageBox(command, 'Concatenation Command', 0)
-else
-  os.execute(command .. " && echo 'done' > /tmp/concatenation_signal_file &")
+  return rpp_path, nil
 end
 
-return rpp_path
+return rpp_path, command
 
 end
 
@@ -1220,7 +1221,9 @@ function magf.cl_render_rpp(project_path, file_name, reaper_cli_path) -- renderi
 end
 
 
-function magf.import_rpp(target_item, target_filename, target_position, reaper_cli_path) -- Importa l' RPP generato dalla concatenazione nel progetto
+-- trimmed: the target was AudioGuide's own copy of the item's audio (magf.prepareTargetFile),
+-- so the result starts at the item's start instead of the source's.
+function magf.import_rpp(target_item, target_filename, target_position, reaper_cli_path, trimmed) -- Importa l' RPP generato dalla concatenazione nel progetto
   
   local rpp_proxy_path = magf.cl_render_rpp(reaper.GetProjectPath(), target_filename, reaper_cli_path)
   
@@ -1234,7 +1237,9 @@ function magf.import_rpp(target_item, target_filename, target_position, reaper_c
   
   --reaper.SetMediaItemTakeInfo_Value(activeTake, 'I_CHANMODE', 2) -- mono mix the RPP Proxy
   
-  magf.trim_result(rpp_item, target_item) -- in sostituzione dei parametri start e end del tsf
+  if not trimmed then
+    magf.trim_result(rpp_item, target_item) -- in sostituzione dei parametri start e end del tsf
+  end
   
   reaper.SetMediaItemPosition(rpp_item, target_position, true) -- move the RPP Proxy under the Target File
   
@@ -1278,6 +1283,9 @@ end
 
 function magf.matchMaxPeak(mediaItem, reference_item)
 
+  -- SWS: without it the result keeps its level instead of stopping the script
+  if not reaper.APIExists('NF_GetMediaItemMaxPeak') then return end
+
   local reference_item_peak = reaper.NF_GetMediaItemMaxPeak(reference_item)
 
   local mediaItem_peak = reaper.NF_GetMediaItemMaxPeak(mediaItem)
@@ -1286,7 +1294,218 @@ function magf.matchMaxPeak(mediaItem, reference_item)
 
 end
 
+
+-- BACKGROUND JOBS
+-- A job runs one shell command in the background: its output goes to a log,
+-- its exit code to a status file, its pid to a pid file (for Cancel). Before,
+-- `cmd && echo done > signal &` left the spinner turning for ever when the
+-- command failed, and nothing said why.
+
+magf.JOB_DIR = '/tmp/reag_jobs'
+magf.TARGET_DIR = '/tmp/reag_targets'
+local job_seq = 0
+
+-- A string as one shell word.
+function magf.shq(s)
+  return "'" .. (tostring(s):gsub("'", "'\\''")) .. "'"
+end
+
+function magf.readFile(path)
+  local f = io.open(path, 'r')
+  if not f then return nil end
+  local s = f:read('a')
+  f:close()
+  return s
+end
+
+local function write_file(path, content)
+  local f = io.open(path, 'w')
+  if not f then return false end
+  f:write(content)
+  f:close()
+  return true
+end
+
+function magf.initJobs()
+  os.execute('mkdir -p ' .. magf.shq(magf.JOB_DIR) .. ' ' .. magf.shq(magf.TARGET_DIR))
+  os.execute('rm -f ' .. magf.shq(magf.JOB_DIR) .. '/job_*')
+end
+
+-- command: one simple command (its redirection and & apply to it whole).
+function magf.startJob(label, command)
+  job_seq = job_seq + 1
+  local base = ('%s/job_%d_%d'):format(magf.JOB_DIR, os.time(), job_seq)
+  local job = { label = label, sh = base .. '.sh', log = base .. '.log',
+                pid = base .. '.pid', status = base .. '.status' }
+  local script = table.concat({
+    command .. ' > ' .. magf.shq(job.log) .. ' 2>&1 &',
+    'p=$!',
+    'echo $p > ' .. magf.shq(job.pid),
+    'wait $p',
+    'echo $? > ' .. magf.shq(job.status .. '.tmp'),
+    'mv ' .. magf.shq(job.status .. '.tmp') .. ' ' .. magf.shq(job.status),
+  }, '\n') .. '\n'
+  if not write_file(job.sh, script) then return nil end
+  os.execute('/bin/sh ' .. magf.shq(job.sh) .. ' > /dev/null 2>&1 &')
+  return job
+end
+
+-- true when the job has ended; job.code is then its exit code.
+function magf.pollJob(job)
+  if job.code then return true end
+  local s = magf.readFile(job.status)
+  if not s then return false end
+  job.code = tonumber(s:match('%-?%d+')) or -1
+  return true
+end
+
+function magf.cancelJob(job)
+  job.cancelled = true
+  if job.code then return end
+  local pid = tonumber((magf.readFile(job.pid) or ''):match('%d+'))
+  if pid then os.execute('kill ' .. pid .. ' > /dev/null 2>&1') end
+end
+
+-- The last n lines of the job's output.
+function magf.logTail(job, n)
+  local lines = {}
+  for l in (magf.readFile(job.log) or ''):gmatch('[^\r\n]+') do lines[#lines + 1] = l end
+  return table.concat(lines, '\n', math.max(1, #lines - n + 1), #lines)
+end
+
+function magf.cpuCount()
+  local p = io.popen('sysctl -n hw.ncpu 2>/dev/null')
+  if not p then return 4 end
+  local n = tonumber((p:read('a') or ''):match('%d+'))
+  p:close()
+  return n or 4
+end
+
+-- "mtime size" of each file (nil when missing), with one shell call for all.
+function magf.fileStamps(paths)
+  local stamps = {}
+  if #paths == 0 then return stamps end
+  local words = {}
+  for i, p in ipairs(paths) do words[i] = magf.shq(p) end
+  local h = io.popen('for f in ' .. table.concat(words, ' ') ..
+    '; do stat -f "%m %z" "$f" 2>/dev/null || echo -; done')
+  if not h then return stamps end
+  local i = 0
+  for line in h:lines() do
+    i = i + 1
+    if line ~= '-' then stamps[i] = line end
+  end
+  h:close()
+  return stamps
+end
+
+
+-- CORPUS SEGMENTATION CACHE
+-- AudioGuide writes the segments of <file> to <file>.txt. <file>.reag beside it
+-- records the parameters and the file's stamp they were made with: the same
+-- file with the same parameters is not segmented again.
+
+function magf.segmentationKey(threshold, offset_rise, multirise, stamp)
+  return ('t=%s r=%s m=%s | %s'):format(tostring(threshold), tostring(offset_rise), tostring(multirise), stamp or '?')
+end
+
+function magf.isSegmentationCached(audio_path, key)
+  return reaper.file_exists(audio_path .. '.txt') and magf.readFile(audio_path .. '.reag') == key
+end
+
+function magf.markSegmentationCached(audio_path, key)
+  write_file(audio_path .. '.reag', key)
+end
+
+function magf.segmentationCommand(audio_path, threshold, offset_rise, multirise)
+  local args = ' -t ' .. tostring(threshold) .. ' -r ' .. tostring(offset_rise)
+  if multirise then args = args .. ' -m' end
+  return magf.shq(python) .. ' ' .. magf.shq(agSegmentationFile) .. args .. ' ' .. magf.shq(audio_path)
+end
+
+
+-- TARGET PORTION
+-- AudioGuide segments the whole target file even when tsf() gets start/end,
+-- so the item's audio is written to a file of its own when the item plays
+-- only part of its source (or a format other than wav/aiff): AudioGuide then
+-- analyses and matches that part only.
+
+local function str_hash(s)
+  local h = 5381
+  for i = 1, #s do h = (h * 33 + s:byte(i)) % 4294967296 end
+  return ('%08x'):format(h)
+end
+
+-- 24-bit PCM wav of the take's audio (pre-FX) over the item's length.
+function magf.writeTakeWav(take, length, out_path)
+  local src = reaper.GetMediaItemTake_Source(take)
+  local sr = reaper.GetMediaSourceSampleRate(src)
+  local ch = math.min(reaper.GetMediaSourceNumChannels(src), 2)
+  local total = math.floor(length * sr + 0.5)
+  if sr <= 0 or ch <= 0 or total <= 0 then return false end
+
+  local part = out_path .. '.part'
+  local f = io.open(part, 'wb')
+  if not f then return false end
+  local data_bytes = total * ch * 3
+  f:write('RIFF', string.pack('<I4', 36 + data_bytes), 'WAVE',
+          'fmt ', string.pack('<I4I2I2I4I4I2I2', 16, 1, ch, sr, sr * ch * 3, ch * 3, 24),
+          'data', string.pack('<I4', data_bytes))
+
+  local acc = reaper.CreateTakeAudioAccessor(take)
+  local t0 = reaper.GetAudioAccessorStartTime(acc)
+  local block = 4096
+  local buf = reaper.new_array(block * ch)
+  local formats = {}
+  local done = 0
+  while done < total do
+    local n = math.min(block, total - done)
+    local count = n * ch
+    buf.clear()
+    reaper.GetAudioAccessorSamples(acc, sr, ch, t0 + done / sr, n, buf)
+    local t = buf.table(1, count)
+    for i = 1, count do
+      local v = t[i]
+      if v > 1 then v = 1 elseif v < -1 then v = -1 elseif v ~= v then v = 0 end
+      t[i] = math.floor(v * 8388607 + 0.5)
+    end
+    formats[count] = formats[count] or ('<' .. string.rep('i3', count))
+    f:write(string.pack(formats[count], table.unpack(t, 1, count)))
+    done = done + n
+  end
+  reaper.DestroyAudioAccessor(acc)
+  f:close()
+  return os.rename(part, out_path) and true or false
+end
+
+-- Returns the file AudioGuide reads as target and whether it is a trimmed copy.
+function magf.prepareTargetFile(item)
+  local take = reaper.GetActiveTake(item)
+  local src = reaper.GetMediaItemTake_Source(take)
+  local path = reaper.GetMediaSourceFileName(src)
+  local offs = reaper.GetMediaItemTakeInfo_Value(take, 'D_STARTOFFS')
+  local rate = reaper.GetMediaItemTakeInfo_Value(take, 'D_PLAYRATE')
+  local len = reaper.GetMediaItemInfo_Value(item, 'D_LENGTH')
+  local src_len = reaper.GetMediaSourceLength(src)
+  local ext = mgf.getFileExtension(path):lower()
+  local readable = ext == '.wav' or ext == '.aif' or ext == '.aiff'
+
+  if readable and offs < 0.001 and math.abs(rate - 1) < 1e-6 and len >= src_len - 0.001 then
+    return path, false
+  end
+
+  local stamp = magf.fileStamps({ path })[1] or ''
+  local name = mgf.removeExtension(mgf.removePath(path) or '') or 'target'
+  local out = ('%s/%s_%s.wav'):format(magf.TARGET_DIR, name,
+    str_hash(('%s|%s|%.6f|%.6f|%.6f'):format(path, stamp, offs, len, rate)))
+  if reaper.file_exists(out) or magf.writeTakeWav(take, len, out) then
+    return out, true
+  end
+  return path, false
+end
+
 return magf
+
 
 
 

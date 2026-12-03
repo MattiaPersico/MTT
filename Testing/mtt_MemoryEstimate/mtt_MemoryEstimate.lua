@@ -11,12 +11,38 @@
 --   (Point_ / Zone_ / Int_ / Event_ / Scat_ / Other) + total, with a detached
 --   settings window.
 
-if not reaper.ImGui_CreateContext then
+if not reaper.APIExists('ImGui_GetBuiltinPath') then
   reaper.MB('ReaImGui not installed. Install it via ReaPack.', 'mtt_MemoryEstimate', 0)
   return
 end
 
 local ctx = reaper.ImGui_CreateContext('mtt_MemoryEstimate', reaper.ImGui_ConfigFlags_DockingEnable())
+
+-- The shared MTT look (Lib/mtt_ui.lua, as FMOD Sync; docked: the REAPER theme's
+-- colours, as FMOD Sync Mini). Beside the script (ReaPack) or in Lib/ above it.
+package.path = reaper.ImGui_GetBuiltinPath() .. '/?.lua;' .. package.path
+local ImGui = require 'imgui' '0.10'
+local UI
+do
+  local dir = debug.getinfo(1, 'S').source:match[[^@?(.*[\/])[^\/]-$]]
+  for _ = 0, 3 do
+    for _, p in ipairs({ dir .. 'mtt_ui.lua', dir .. 'Lib/mtt_ui.lua' }) do
+      if not UI and reaper.file_exists(p) then UI = dofile(p) end
+    end
+    dir = dir .. '../'
+  end
+end
+if not UI then
+  reaper.MB('mtt_ui.lua is missing: reinstall the script.', 'mtt_MemoryEstimate', 0)
+  return
+end
+-- ImGui's default spacing: this window's layout (sizes, offsets) was
+-- computed with it; the shared paddings pushed it against the edges.
+local ui = UI.new(ImGui, ctx, {
+  vars = { [ImGui.StyleVar_WindowPadding] = { 8, 8 }, [ImGui.StyleVar_ItemSpacing] = { 8, 4 },
+  [ImGui.StyleVar_FramePadding] = { 4, 3 } } })
+-- Docked or not, as seen in the last frame (known only inside the window).
+local ui_docked = false
 
 --------------------------------------------------------------------------
 -- VORBIS TUNING (edit here if estimates drift from FMOD)
@@ -580,53 +606,7 @@ end
 --------------------------------------------------------------------------
 -- STYLE
 --------------------------------------------------------------------------
-local function apply_style()
-  local col = reaper.ImGui_ColorConvertDouble4ToU32
-
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_WindowBg(), col(0.1, 0.1, 0.1, 1))
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Border(), col(0.45, 0.45, 0.45, 2))
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_BorderShadow(), col(0, 0, 0, 2))
-
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Header(), col(0.1, 0.1, 0.1, 2))
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_HeaderActive(), col(0.1, 0.1, 0.1, 2))
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_HeaderHovered(), col(0.18, 0.18, 0.18, 2))
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_MenuBarBg(), col(0.1, 0.1, 0.1, 2))
-
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Button(), col(0.18, 0.18, 0.18, 2))
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ButtonHovered(), col(0.3, 0.3, 0.3, 2))
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ButtonActive(), col(0.18, 0.18, 0.18, 2))
-
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ResizeGrip(), col(0.1, 0.1, 0.1, 2))
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ResizeGripActive(), col(0.3, 0.3, 0.3, 2))
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ResizeGripHovered(), col(0.18, 0.18, 0.18, 2))
-
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_TitleBg(), col(0.14, 0.14, 0.14, 2))
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_TitleBgActive(), col(0.18, 0.18, 0.18, 2))
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_TitleBgCollapsed(), col(0.18, 0.18, 0.18, 2))
-
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_FrameBg(), col(0.2, 0.2, 0.2, 2))
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_FrameBgActive(), col(0.4, 0.4, 0.4, 2))
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_FrameBgHovered(), col(0.25, 0.25, 0.25, 2))
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_SliderGrab(), col(0.5, 0.5, 0.5, 2))
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_SliderGrabActive(), col(0.13, 0.13, 0.13, 2))
-
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_CheckMark(), col(0.8, 0.8, 0.8, 2))
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Separator(), col(0.35, 0.35, 0.35, 2))
-
-  reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_ScrollbarSize(), 10)
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ScrollbarBg(), col(0.09, 0.09, 0.09, 1))
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ScrollbarGrab(), col(0.3, 0.3, 0.3, 1))
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ScrollbarGrabActive(), col(0.2, 0.2, 0.2, 1))
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ScrollbarGrabHovered(), col(0.5, 0.5, 0.5, 1))
-
-  reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_WindowRounding(), 7)
-  reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_ScrollbarRounding(), 7)
-  reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_GrabRounding(), 7)
-  reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_ChildRounding(), 7)
-  reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_FrameRounding(), 5)
-end
-
-local STYLE_COLORS, STYLE_VARS = 27, 6
+local function apply_style() ui.push({ docked = ui_docked }) end
 
 --------------------------------------------------------------------------
 -- SETTINGS WIDGETS (shared: full window + detached settings window)
@@ -989,7 +969,8 @@ local function loop()
 
   local visible, open = reaper.ImGui_Begin(ctx, 'mtt_MemoryEstimate', true)
   if visible then
-    if reaper.ImGui_IsWindowDocked(ctx) then
+    ui_docked = reaper.ImGui_IsWindowDocked(ctx)
+    if ui_docked then
       draw_dock_ui()
     else
       draw_full_ui()
@@ -1005,8 +986,7 @@ local function loop()
     draw_details_window()
   end
 
-  reaper.ImGui_PopStyleColor(ctx, STYLE_COLORS)
-  reaper.ImGui_PopStyleVar(ctx, STYLE_VARS)
+  ui.pop()
 
   if open then reaper.defer(loop) end
 end

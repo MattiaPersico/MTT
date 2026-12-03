@@ -439,47 +439,27 @@ local ctx = ImGui.CreateContext('SFX Preview')
 
 
 --------------------------------------------------------------------------------
--- Stile della finestra principale di FmodSync, limitato ai controlli presenti.
+-- Stile condiviso MTT (Lib/mtt_ui.lua, come FMOD Sync): accanto allo script
+-- (ReaPack) oppure in Lib/ sopra di esso (repository).
 --------------------------------------------------------------------------------
 
-local palette = {
-  { ImGui.Col_WindowBg, 0x191A1BFF }, { ImGui.Col_TitleBg, 0x202223FF },
-  { ImGui.Col_TitleBgActive, 0x292B2CFF }, { ImGui.Col_Text, 0xECEEEBFF },
-  { ImGui.Col_TextDisabled, 0xA6AAA8FF },
-  { ImGui.Col_FrameBg, 0x2D3031FF }, { ImGui.Col_FrameBgHovered, 0x373B3CFF },
-  { ImGui.Col_FrameBgActive, 0x3C4142FF }, { ImGui.Col_Button, 0x303435FF },
-  { ImGui.Col_ButtonHovered, 0x414948FF }, { ImGui.Col_ButtonActive, 0x4D5956FF },
-  { ImGui.Col_SliderGrab, 0xE89B3CFF }, { ImGui.Col_SliderGrabActive, 0xF0B462FF },
-  { ImGui.Col_ResizeGrip, 0xE89B3C33 }, { ImGui.Col_ResizeGripHovered, 0xE89B3C99 },
-  { ImGui.Col_ResizeGripActive, 0xE89B3CFF },
-}
-local style_vars = {
-  { ImGui.StyleVar_WindowRounding, 0 }, { ImGui.StyleVar_FrameRounding, 0 },
-  { ImGui.StyleVar_GrabRounding, 0 },
-  { ImGui.StyleVar_WindowPadding, 16, 14 },
-  { ImGui.StyleVar_ItemSpacing, 8, 7 },
-  { ImGui.StyleVar_FramePadding, 9, 5 },
-}
-
-local FONT_SIZE = 15
-local ok_font, font = pcall(function()
-  local f = ImGui.CreateFont("sans-serif")
-  ImGui.Attach(ctx, f)
-  return f
-end)
-if not ok_font then font = nil end
-
-local function apply_style()
-  if font then ImGui.PushFont(ctx, font, FONT_SIZE) end
-  for _, pair in ipairs(palette) do ImGui.PushStyleColor(ctx, pair[1], pair[2]) end
-  for _, v in ipairs(style_vars) do ImGui.PushStyleVar(ctx, table.unpack(v)) end
+local function load_ui()
+  local dir = debug.getinfo(1, 'S').source:match[[^@?(.*[\/])[^\/]-$]]
+  for _ = 0, 3 do
+    for _, p in ipairs({ dir .. 'mtt_ui.lua', dir .. 'Lib/mtt_ui.lua' }) do
+      if r.file_exists(p) then return dofile(p) end
+    end
+    dir = dir .. '../'
+  end
 end
-
-local function pop_style()
-  ImGui.PopStyleVar(ctx, #style_vars)
-  ImGui.PopStyleColor(ctx, #palette)
-  if font then ImGui.PopFont(ctx) end
+local UI = load_ui()
+if not UI then
+  r.MB('mtt_ui.lua mancante: reinstalla lo script.', 'SFX Preview', 0)
+  return
 end
+local ui = UI.new(ImGui, ctx)
+local function apply_style() ui.push() end
+local function pop_style() ui.pop() end
 
 local LOG_MIN, LOG_MAX = math.log(30), math.log(4000)
 

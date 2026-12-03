@@ -1,0 +1,27 @@
+// Zed tasks for this repository (command palette: "task: spawn").
+// The same commands an agent runs: see AGENTS.md, "Checks".
+[
+  {
+    "label": "MTT: check this file",
+    "command": "tools/check.sh",
+    "args": ["\"$ZED_FILE\""],
+    "cwd": "$ZED_WORKTREE_ROOT"
+  },
+  {
+    "label": "MTT: check changed Lua files",
+    "command": "tools/check.sh",
+    "cwd": "$ZED_WORKTREE_ROOT"
+  },
+  {
+    "label": "MTT: check every Lua file",
+    "command": "tools/check.sh",
+    "args": ["--all"],
+    "cwd": "$ZED_WORKTREE_ROOT"
+  },
+  {
+    "label": "MTT: publish (dry run)",
+    "command": "./publish.sh",
+    "args": ["--dry-run"],
+    "cwd": "$ZED_WORKTREE_ROOT"
+  }
+]

@@ -1,36 +1,53 @@
 -- my variant of the original spk77 script
 local major_version = 1
-local minor_version = 3
+local minor_version = 5
 
-local function GetSourceUpdates(track, fx, param, val, raw_val, fx_name)
+-- Parameter groups of a Pro-Q band or a ReaSurroundPan input channel, per FX
+-- instance (GUID): read once from the parameter names, not on every change of a
+-- drag (Pro-Q has hundreds of parameters). key_of[p] = group of parameter p,
+-- members[key] = its parameters in order, x[p] = true for a ReaSurroundPan X.
+local group_cache = {}
+
+local function GetGroups(track, fx, guid, pro_q)
+  local g = group_cache[guid]
+  if g then return g end
+  g = { key_of = {}, members = {}, x = {} }
+  for p = 0, reaper.TrackFX_GetNumParams(track, fx) - 1 do
+    local _, name = reaper.TrackFX_GetParamName(track, fx, p)
+    local key, subparam
+    if pro_q then
+      key = name:match("^Band (%d+)")
+    else
+      key, subparam = name:match("^(in %d+) ([gainXYZLFE]+)$")
+    end
+    if key then
+      g.key_of[p] = key
+      g.members[key] = g.members[key] or {}
+      table.insert(g.members[key], p)
+      g.x[p] = subparam == "X"
+    end
+  end
+  group_cache[guid] = g
+  return g
+end
+
+local function GetSourceUpdates(track, fx, guid, param, val, raw_val, fx_name)
   local pro_q = fx_name == "VST3: Pro-Q 3 (FabFilter)" or fx_name == "VST3: Pro-Q 4 (FabFilter)"
   local surround = fx_name == "VST: ReaSurroundPan (Cockos)"
   if not pro_q and not surround then return {{ param, val }} end
 
-  local _, param_name = reaper.TrackFX_GetParamName(track, fx, param)
-  local band = pro_q and param_name:match("^Band (%d+)")
-  local channel = surround and param_name:match("^(in %d+) [gainXYZLFE]+$")
-  if pro_q and not band then return {{ param, val }} end
-  if surround and not channel then return {} end
+  local g = GetGroups(track, fx, guid, pro_q)
+  local key = g.key_of[param]
+  if not key then
+    if pro_q then return {{ param, val }} end
+    return {}
+  end
 
   local updates = {}
-  for p = 0, reaper.TrackFX_GetNumParams(track, fx) - 1 do
-    local name = param_name
-    if p ~= param then
-      local _, other_name = reaper.TrackFX_GetParamName(track, fx, p)
-      name = other_name
-    end
-    if pro_q and name:match("^Band (%d+)") == band then
-      local src_val = p == param and raw_val or reaper.TrackFX_GetParam(track, fx, p)
-      updates[#updates + 1] = { p, src_val }
-    elseif surround then
-      local ch, subparam = name:match("^(in %d+) ([gainXYZLFE]+)$")
-      if ch == channel then
-        local src_val = p == param and raw_val or reaper.TrackFX_GetParam(track, fx, p)
-        if subparam == "X" then src_val = 1 - src_val end
-        updates[#updates + 1] = { p, src_val }
-      end
-    end
+  for _, p in ipairs(g.members[key]) do
+    local src_val = p == param and raw_val or reaper.TrackFX_GetParam(track, fx, p)
+    if g.x[p] then src_val = 1 - src_val end
+    updates[#updates + 1] = { p, src_val }
   end
   return updates
 end
@@ -84,6 +101,9 @@ local function main()
 
   local track = reaper.CSurf_TrackFromID(trk_num, false)
   if not track then return end
+  -- Only the tracks locked at start are linked: a touch on any other track
+  -- (same FX in the same slot included) is not copied to them.
+  if not locked_tracks[track] then return end
   local guid = reaper.TrackFX_GetFXGUID(track, fx_idx)
   if not guid or guid == "" then return end
 
@@ -101,7 +121,7 @@ local function main()
       -- Keep matching by slot and exact FX name.
       local dest_ok, dest_fx_name = reaper.TrackFX_GetFXName(tr, fx_idx)
       if dest_ok and dest_fx_name == src_fx_name then
-        updates = updates or GetSourceUpdates(track, fx_idx, param_idx, val, raw_val, src_fx_name)
+        updates = updates or GetSourceUpdates(track, fx_idx, guid, param_idx, val, raw_val, src_fx_name)
         for _, update in ipairs(updates) do
           reaper.TrackFX_SetParam(tr, fx_idx, update[1], update[2])
         end

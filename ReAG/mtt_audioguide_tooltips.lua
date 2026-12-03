@@ -1,8 +1,14 @@
 local magtooltips = {}
 
-magtooltips.MATCH_TARGET_BUTTON = 'Starts AudioGuide concatenation\nwith selected item as target.'
+magtooltips.MATCH_TARGET_BUTTON = 'Starts AudioGuide concatenation with each selected item as target,\none after the other, using the corpus already built.'
 
-magtooltips.BUILD_CORPUS_BUTTON = 'Starts AudioGuide segmentation building\nCorpus with selected items.'
+magtooltips.CANCEL_BUTTON = 'Stops the running segmentation or concatenation.'
+
+magtooltips.SHOW_LOG_BUTTON = 'Shows the last lines AudioGuide printed before the error.'
+
+magtooltips.PREF_RESET_PARAMS = 'Puts every parameter and search pass back to its default.\nThe parameters are otherwise remembered between sessions.'
+
+magtooltips.BUILD_CORPUS_BUTTON = 'Starts AudioGuide segmentation building\nCorpus with selected items.\nFiles already segmented with the same parameters are not segmented again.'
 
 magtooltips.MINMAXIMIZE = 'Reduce/Restore the window size showing/hiding the parameters.'
 

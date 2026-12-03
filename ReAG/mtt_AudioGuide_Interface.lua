@@ -9,36 +9,71 @@
 
 -- Script Name and Version
 local major_version = 0
-local minor_version = 22
+local minor_version = 30
 
 local name = 'AudioGuide Interface ' .. tostring(major_version) .. '.' .. tostring(minor_version)
 -- Reaper ImGui Stuff
 
 local MAIN_WINDOW_WIDTH = 650
-local MAIN_WINDOW_HEIGHT = 342--930
+local MAIN_WINDOW_HEIGHT = 368--930
 local MAIN_WINDOW_MAX_HEIGHT = 800
 
 local MINI_MAIN_WINDOW_WIDTH = 520
-local MINI_MAIN_WINDOW_HEIGHT = 70
+local MINI_MAIN_WINDOW_HEIGHT = 96
 local MINIMIZED = false
 
 local CURRENT_WINDOW_WIDTH = MAIN_WINDOW_WIDTH
 local CURRENT_WINDOW_HEIGHT = MAIN_WINDOW_HEIGHT
 
 local PREF_WINDOW_WIDTH = 200
-local PREF_WINDOW_HEIGHT = 220
+local PREF_WINDOW_HEIGHT = 250
 
 local SPASS_WINDOW_HEIGHT = 140
 
-dofile(reaper.GetResourcePath() .. '/Scripts/ReaTeam Extensions/API/imgui.lua')('0.9')
+if not reaper.APIExists('ImGui_GetBuiltinPath') then
+  reaper.MB('ReaImGui is required (ReaPack: ReaTeam Extensions).', name, 0)
+  return
+end
+-- The reaper.ImGui_* calls of this script follow the 0.9 API (PushFont without
+-- a size): ReaImGui's own copy of the shim keeps them so.
+dofile(reaper.ImGui_GetBuiltinPath() .. '/imgui.lua')('0.9')
 local ctx = reaper.ImGui_CreateContext(name)
-local comic_sans = reaper.ImGui_CreateFont('/System/Library/Fonts/Supplemental/Comic Sans MS.ttf', 18)
-local comic_sans_bigger = reaper.ImGui_CreateFont('/System/Library/Fonts/Supplemental/Comic Sans MS.ttf', 21)
-local comic_sans_smaller = reaper.ImGui_CreateFont('/System/Library/Fonts/Supplemental/Comic Sans MS.ttf', 2)
 
-reaper.ImGui_Attach(ctx, comic_sans)
-reaper.ImGui_Attach(ctx, comic_sans_bigger)
-reaper.ImGui_Attach(ctx, comic_sans_smaller)
+-- The shared MTT look (Lib/mtt_ui.lua, as FMOD Sync): colours, square corners,
+-- paddings. Its module form is the 0.10 API, beside the shim above.
+package.path = reaper.ImGui_GetBuiltinPath() .. '/?.lua;' .. package.path
+local ImGui = require 'imgui' '0.10'
+local ui_script_path = debug.getinfo(1, 'S').source:match[[^@?(.*[\/])[^\/]-$]]
+local function load_ui()
+  local dir = ui_script_path
+  for _ = 0, 3 do -- beside the script (ReaPack), else Lib/ above it (repository)
+    for _, p in ipairs({ dir .. 'mtt_ui.lua', dir .. 'Lib/mtt_ui.lua' }) do
+      if reaper.file_exists(p) then return dofile(p) end
+    end
+    dir = dir .. '../'
+  end
+end
+local UI = load_ui()
+if not UI then
+  reaper.MB('mtt_ui.lua is missing: reinstall AudioGuide Interface from ReaPack.', name, 0)
+  return
+end
+-- ImGui's default spacing: this window's layout (sizes, offsets) was
+-- computed with it; the shared paddings pushed it against the edges.
+local ui = UI.new(ImGui, ctx, {
+  vars = { [ImGui.StyleVar_WindowPadding] = { 8, 8 }, [ImGui.StyleVar_ItemSpacing] = { 8, 4 },
+  [ImGui.StyleVar_FramePadding] = { 4, 3 } } })
+
+-- Fonts of this window (0.9 API: the size belongs to the font): the body and
+-- the section headers at the FMOD Sync size, and a size-2 font
+-- for the thin spacer lines between sections.
+local font_body = reaper.ImGui_CreateFont('sans-serif', 15)
+local font_header = reaper.ImGui_CreateFont('sans-serif', 15)
+local font_spacer = reaper.ImGui_CreateFont('sans-serif', 2)
+
+reaper.ImGui_Attach(ctx, font_body)
+reaper.ImGui_Attach(ctx, font_header)
+reaper.ImGui_Attach(ctx, font_spacer)
 
 
 mtt_audioguide_paths = ''
@@ -73,55 +108,58 @@ else
   magtooltips = require(reaper.GetResourcePath().."/Scripts/MTT_Scripts/ReAG/mtt_audioguide_tooltips")
 end
 
+-- The parameters (S) are saved between sessions: see save_params().
+local S = {}
+
 REAPER_CLI_PATH = reaper.GetExePath() .. '/REAPER.app/Contents/MacOS/REAPER'
 CONCATENATION_IN_PROGRESS = false
 SEGMENTATION_IN_PROGRESS = false
 
 -- Segmentation Arguments
-local seg_threshold = -45
-local seg_offset_rise = 1.1
-local seg_multirise = true
+S.seg_threshold = -45
+S.seg_offset_rise = 1.1
+S.seg_multirise = true
 
 
 -- tsf Patameters
-local tsf_threshold = -27
-local tsf_offset_rise = 1.1
-local tsf_min_seg_len = 0.050
-local tsf_max_seg_len = 3.0
+S.tsf_threshold = -27
+S.tsf_offset_rise = 1.1
+S.tsf_min_seg_len = 0.050
+S.tsf_max_seg_len = 3.0
 
 
 -- Corpus Global Attributes
-local cga_limit_dur = 0
-local cga_onset_len = 2
-local cga_offset_len = 2
-local cga_allow_repetition = true
-local cga_restrict_repetition = 0.5
-local cga_restrict_overlaps = 3
-local cga_clip_duration_to_target = false
+S.cga_limit_dur = 0
+S.cga_onset_len = 2
+S.cga_offset_len = 2
+S.cga_allow_repetition = true
+S.cga_restrict_repetition = 0.5
+S.cga_restrict_overlaps = 3
+S.cga_clip_duration_to_target = false
 
-local cga_trans_method = 0
-local cga_trans_random_min = -3
-local cga_trans_random_max = 3
+S.cga_trans_method = 0
+S.cga_trans_random_min = -3
+S.cga_trans_random_max = 3
 
 -- Opzioni Generali Concatenazione
-local outputevent_align_peaks = false
+S.outputevent_align_peaks = false
 
 -- Spass Options
 local number_of_spass_objects = 2
 
 -- Super Imposition Options
-local si_min_segment = 1
-local si_min_segment_enabled = false
-local si_max_segment = 3
-local si_max_segment_enabled = false
-local si_min_frame = 1
-local si_min_frame_enabled = false
-local si_max_frame = 1
-local si_max_frame_enabled = false
-local si_min_overlap = 1
-local si_min_overlap_enabled = false
-local si_max_overlap = 3
-local si_max_overlap_enabled = false
+S.si_min_segment = 1
+S.si_min_segment_enabled = false
+S.si_max_segment = 3
+S.si_max_segment_enabled = false
+S.si_min_frame = 1
+S.si_min_frame_enabled = false
+S.si_max_frame = 1
+S.si_max_frame_enabled = false
+S.si_min_overlap = 1
+S.si_min_overlap_enabled = false
+S.si_max_overlap = 3
+S.si_max_overlap_enabled = false
 
 -- Items che compongono il CORPUS
 
@@ -189,6 +227,334 @@ function drawSpinner(x,y)
 end
 
 
+---------------------------------------------------------------------------------------------------------------------------------------
+-- PARAMETERS THAT SURVIVE A RESTART
+-- Every value of S and the search passes are saved in REAPER's ExtState when a
+-- run starts and when the script closes, and read back at start.
+
+local EXT_SECTION = 'MTT_AudioGuide_Interface'
+local DEFAULTS = {}
+local DEFAULT_SPASS
+
+local function copy_spass()
+  local sp = { modes = {}, perc = {}, desc = {} }
+  for i = 1, #search_mode_list do
+    sp.modes[i] = search_mode_list[i]
+    sp.perc[i] = search_mode_list_percentage[i] or 50
+    sp.desc[i] = {}
+    for j, d in ipairs(descriptors_matrix[i] or {}) do sp.desc[i][j] = d end
+    if #sp.desc[i] == 0 then sp.desc[i][1] = 0 end
+  end
+  return sp
+end
+
+-- In place: the three tables are globals that the search pass window edits.
+local function apply_spass(sp)
+  for k in pairs(search_mode_list) do search_mode_list[k] = nil end
+  for k in pairs(search_mode_list_percentage) do search_mode_list_percentage[k] = nil end
+  for k in pairs(descriptors_matrix) do descriptors_matrix[k] = nil end
+  descriptors_matrix[0] = {}
+  for i = 1, #sp.modes do
+    search_mode_list[i] = sp.modes[i]
+    search_mode_list_percentage[i] = sp.perc[i]
+    descriptors_matrix[i] = {}
+    for j, d in ipairs(sp.desc[i]) do descriptors_matrix[i][j] = d end
+  end
+end
+
+local function save_params()
+  local parts = {}
+  for k, v in pairs(S) do parts[#parts + 1] = k .. '=' .. tostring(v) end
+  table.sort(parts)
+  local sp = copy_spass()
+  local rows = {}
+  for i, row in ipairs(sp.desc) do rows[i] = table.concat(row, '/') end
+  parts[#parts + 1] = 'spass_modes=' .. table.concat(sp.modes, ',')
+  parts[#parts + 1] = 'spass_perc=' .. table.concat(sp.perc, ',')
+  parts[#parts + 1] = 'spass_desc=' .. table.concat(rows, ',')
+  reaper.SetExtState(EXT_SECTION, 'params', table.concat(parts, ';'), true)
+end
+
+local function split(s, sep)
+  local t = {}
+  for x in (s or ''):gmatch('[^' .. sep .. ']+') do t[#t + 1] = x end
+  return t
+end
+
+local function load_params()
+  local str = reaper.GetExtState(EXT_SECTION, 'params')
+  if str == '' then return end
+  local kv = {}
+  for k, v in str:gmatch('([%w_]+)=([^;]*)') do kv[k] = v end
+  for k, def in pairs(DEFAULTS) do
+    local v = kv[k]
+    if v ~= nil then
+      if type(def) == 'boolean' then
+        S[k] = (v == 'true')
+      else
+        S[k] = tonumber(v) or def -- "-45" reads back as an integer, "0.5" as a float
+      end
+    end
+  end
+  local modes, perc, desc = split(kv.spass_modes, ','), split(kv.spass_perc, ','), split(kv.spass_desc, ',')
+  if #modes > 0 and #modes == #desc then
+    local sp = { modes = {}, perc = {}, desc = {} }
+    for i = 1, #modes do
+      sp.modes[i] = math.floor(tonumber(modes[i]) or 0)
+      sp.perc[i] = math.floor(tonumber(perc[i]) or 50)
+      sp.desc[i] = {}
+      for _, d in ipairs(split(desc[i], '/')) do sp.desc[i][#sp.desc[i] + 1] = math.floor(tonumber(d) or 0) end
+      if #sp.desc[i] == 0 then sp.desc[i][1] = 0 end
+    end
+    apply_spass(sp)
+  end
+end
+
+function resetParams()
+  for k, v in pairs(DEFAULTS) do S[k] = v end
+  apply_spass(DEFAULT_SPASS)
+  save_params()
+end
+
+for k, v in pairs(S) do DEFAULTS[k] = v end
+DEFAULT_SPASS = copy_spass()
+load_params()
+
+
+---------------------------------------------------------------------------------------------------------------------------------------
+-- RUNS
+-- Corpus segmentation and matching run as background jobs (magf.startJob),
+-- advanced once per frame by tickRun(): at most one segmentation per CPU core
+-- at a time, the targets one after the other (they share AudioGuide's option
+-- file). A failed step stops the run and shows AudioGuide's own output.
+
+local MAX_PARALLEL = math.max(1, magf.cpuCount())
+local RUN = nil              -- the run in progress, see startRun()
+local status_text = 'Ready.'
+local last_error = nil       -- { title, log } of the last failed step, for "Show log"
+
+local function is_audio_item(item)
+  if not reaper.ValidatePtr2(0, item, 'MediaItem*') then return false end
+  local take = reaper.GetActiveTake(item)
+  return take ~= nil and not reaper.TakeIsMIDI(take)
+end
+
+-- AudioGuide reads the corpus files themselves: wav or aiff only.
+local function is_wav_or_aiff(item)
+  local take = reaper.GetActiveTake(item)
+  local ext = mgf.getFileExtension(reaper.GetMediaSourceFileName(reaper.GetMediaItemTake_Source(take))):lower()
+  return ext == '.wav' or ext == '.aif' or ext == '.aiff'
+end
+
+local function selected_items()
+  local items = {}
+  for i = 0, reaper.CountSelectedMediaItems(0) - 1 do items[#items + 1] = reaper.GetSelectedMediaItem(0, i) end
+  return items
+end
+
+local function check_corpus_items(items)
+  for _, item in ipairs(items) do
+    if not is_audio_item(item) or not is_wav_or_aiff(item) then
+      reaper.ShowMessageBox('Corpus items must play wav or aiff files.', 'AudioGuide', 0)
+      return false
+    end
+  end
+  return true
+end
+
+local function check_targets(items)
+  for _, item in ipairs(items) do
+    if not is_audio_item(item) then
+      reaper.ShowMessageBox('Targets must be audio items.', 'AudioGuide', 0)
+      return false
+    end
+  end
+  return true
+end
+
+local function set_busy(segmenting, matching)
+  SEGMENTATION_IN_PROGRESS = segmenting
+  CONCATENATION_IN_PROGRESS = matching
+end
+
+function cancelRun(silent)
+  if not RUN then return end
+  for _, r in ipairs(RUN.running) do magf.cancelJob(r.job) end
+  if RUN.job then magf.cancelJob(RUN.job) end
+  if RUN.stage == 'segment' then
+    is_corpus_ready = false
+    number_of_segments = 0
+  end
+  RUN = nil
+  set_busy(false, false)
+  if not silent then status_text = 'Cancelled.' end
+end
+
+local function fail_run(title, log)
+  cancelRun(true)
+  last_error = { title = title, log = log or '' }
+  status_text = title
+  local text = title
+  if log and log ~= '' then text = text .. '\n\nAudioGuide output (last lines):\n' .. log end
+  reaper.ShowMessageBox(text, 'AudioGuide', 0)
+end
+
+-- corpus_items: segment these first (nil = keep the current corpus).
+-- targets: items to match, one after the other.
+local function start_run(corpus_items, targets)
+  save_params()
+  last_error = nil
+  RUN = { targets = targets, target_idx = 0, queue = {}, running = {}, job = nil, stage = 'match' }
+
+  if corpus_items then
+    CORPUS_ITEMS = corpus_items
+    is_corpus_ready = false
+    number_of_segments = 0
+    -- each file once, even when several items play it
+    local seen = {}
+    CORPUS_AFs = {}
+    for _, item in ipairs(corpus_items) do
+      local f = reaper.GetMediaSourceFileName(reaper.GetMediaItemTake_Source(reaper.GetActiveTake(item)))
+      if not seen[f] then
+        seen[f] = true
+        CORPUS_AFs[#CORPUS_AFs + 1] = f
+      end
+    end
+    RUN.seg = { S.seg_threshold, S.seg_offset_rise, S.seg_multirise }
+    local stamps = magf.fileStamps(CORPUS_AFs)
+    for i, f in ipairs(CORPUS_AFs) do
+      local key = magf.segmentationKey(RUN.seg[1], RUN.seg[2], RUN.seg[3], stamps[i])
+      if not magf.isSegmentationCached(f, key) then
+        RUN.queue[#RUN.queue + 1] = { file = f, key = key }
+      end
+    end
+    RUN.seg_total = #RUN.queue
+    RUN.seg_done = 0
+    RUN.stage = 'segment'
+    set_busy(true, false)
+  end
+end
+
+local function finish_segmentation()
+  set_busy(false, false)
+  number_of_segments = 0
+  for _, f in ipairs(CORPUS_AFs) do
+    number_of_segments = number_of_segments + mgf.countTextFileLines(f .. '.txt')
+  end
+  is_corpus_ready = number_of_segments > 0
+  if not is_corpus_ready then
+    fail_run('No segments found in the corpus: try a lower seg_threshold (Segmentation Arguments).')
+    return
+  end
+  status_text = ('Corpus ready: %d segments.'):format(number_of_segments)
+  RUN.stage = 'match'
+end
+
+local function start_next_match()
+  RUN.target_idx = RUN.target_idx + 1
+  local n = #RUN.targets
+  local item = RUN.targets[RUN.target_idx]
+  if not item then
+    if n > 0 then status_text = ('Done: %d target%s matched.'):format(n, n > 1 and 's' or '') end
+    RUN = nil
+    set_busy(false, false)
+    return
+  end
+  if not is_audio_item(item) then
+    fail_run(('Target %d/%d is no longer an audio item.'):format(RUN.target_idx, n))
+    return
+  end
+  for _, c in ipairs(CORPUS_ITEMS) do
+    if not reaper.ValidatePtr2(0, c, 'MediaItem*') then
+      is_corpus_ready = false
+      number_of_segments = 0
+      fail_run('A corpus item was deleted: build the corpus again.')
+      return
+    end
+  end
+
+  local take = reaper.GetActiveTake(item)
+  local target_filename = reaper.GetMediaSourceFileName(reaper.GetMediaItemTake_Source(take))
+  local audio, trimmed = magf.prepareTargetFile(item)
+  local rpp_path, command = magf.concatenation(item, CORPUS_ITEMS, target_filename,
+    S.tsf_threshold, S.tsf_offset_rise, S.tsf_min_seg_len, S.tsf_max_seg_len,
+    S.outputevent_align_peaks,
+    S.cga_limit_dur, S.cga_onset_len, S.cga_offset_len, S.cga_allow_repetition,
+    S.cga_restrict_repetition, S.cga_restrict_overlaps, S.cga_clip_duration_to_target,
+    S.cga_trans_method, S.cga_trans_random_min, S.cga_trans_random_max,
+    search_mode_list, search_mode_list_percentage, descriptors_matrix,
+    S.si_min_segment, S.si_min_segment_enabled, S.si_max_segment, S.si_max_segment_enabled,
+    S.si_min_frame, S.si_min_frame_enabled, S.si_max_frame, S.si_max_frame_enabled,
+    S.si_min_overlap, S.si_min_overlap_enabled, S.si_max_overlap, S.si_max_overlap_enabled,
+    debug_mode, audio)
+  if not command then -- debug mode: the command was shown, not run
+    RUN = nil
+    set_busy(false, false)
+    return
+  end
+  RUN.match = { item = item, rpp = rpp_path, trimmed = trimmed,
+                position = reaper.GetMediaItemInfo_Value(item, 'D_POSITION') }
+  RUN.job = magf.startJob('match', command)
+  if not RUN.job then
+    fail_run('Could not start AudioGuide: ' .. magf.JOB_DIR .. ' is not writable.')
+    return
+  end
+  set_busy(false, true)
+  status_text = ('Matching target %d/%d…'):format(RUN.target_idx, n)
+end
+
+local function tick_segmentation()
+  for i = #RUN.running, 1, -1 do
+    local r = RUN.running[i]
+    if magf.pollJob(r.job) then
+      table.remove(RUN.running, i)
+      if r.job.code ~= 0 then
+        fail_run('Segmentation failed on ' .. (mgf.removePath(r.file) or r.file) .. '.', magf.logTail(r.job, 15))
+        return
+      end
+      magf.markSegmentationCached(r.file, r.key)
+      RUN.seg_done = RUN.seg_done + 1
+    end
+  end
+  while #RUN.running < MAX_PARALLEL and #RUN.queue > 0 do
+    local q = table.remove(RUN.queue, 1)
+    q.job = magf.startJob('segment', magf.segmentationCommand(q.file, RUN.seg[1], RUN.seg[2], RUN.seg[3]))
+    if not q.job then
+      fail_run('Could not start the segmentation: ' .. magf.JOB_DIR .. ' is not writable.')
+      return
+    end
+    RUN.running[#RUN.running + 1] = q
+  end
+  if #RUN.running == 0 then
+    finish_segmentation()
+  else
+    status_text = ('Segmenting the corpus: %d/%d files…'):format(RUN.seg_done, RUN.seg_total)
+  end
+end
+
+local function tick_match()
+  if not RUN.job then
+    start_next_match()
+    return
+  end
+  if not magf.pollJob(RUN.job) then return end
+  local job, m = RUN.job, RUN.match
+  RUN.job = nil
+  if job.code ~= 0 or not reaper.file_exists(m.rpp) then
+    fail_run(('AudioGuide failed on target %d/%d.'):format(RUN.target_idx, #RUN.targets), magf.logTail(job, 15))
+    return
+  end
+  reaper.Undo_BeginBlock()
+  magf.import_rpp(m.item, m.rpp, m.position, REAPER_CLI_PATH, m.trimmed)
+  reaper.Undo_EndBlock('AudioGuide: match target', -1)
+  -- the next target starts on the next frame
+end
+
+local function tick_run()
+  if not RUN then return end
+  if RUN.stage == 'segment' then tick_segmentation() else tick_match() end
+end
+
 function areAGandPythonSet()
   if not is_AudioGuide_folder_set then
     reaper.ShowMessageBox( 'Please choose a valid AudioGuide folder (Preferences)','Error', 0)
@@ -202,210 +568,37 @@ function areAGandPythonSet()
  return true
 end
 
-
-function checkSegmentationSignalFile()
-
-  local signalfile
-
-  for i = 1 , #CORPUS_ITEMS do
-    signalfile = io.open("/tmp/segmentation_signal_file_" .. tostring(i), "r")
-    if not signalfile then
-      reaper.defer(checkSegmentationSignalFile)
-      return
-    else
-      signalfile:close()
-    end
-  end
-
-  for i = 1 , #CORPUS_ITEMS do
-    os.remove("/tmp/segmentation_signal_file_" .. tostring(i))
-  end
-
-  for i = 1, #CORPUS_AFs do
-    number_of_segments = number_of_segments + mgf.countTextFileLines(CORPUS_AFs[i] .. '.txt')
-  end
-
-  if number_of_segments > 0 then
-    is_corpus_ready = true
-  end
-
-  SEGMENTATION_IN_PROGRESS = false
-
-end
-
-
-function validateSelectedMediaItems()
-
-  local selected_item_number = reaper.CountSelectedMediaItems(0)
-
-  for i = 1, selected_item_number do
-    local media_item = reaper.GetSelectedMediaItem(0, i - 1)
-    local media_item_take = reaper.GetActiveTake(media_item)
-
-    if media_item_take then
-      local file_extension = mgf.getFileExtension(reaper.GetMediaSourceFileName(reaper.GetMediaItemTake_Source(media_item_take)))
-      if file_extension ~= '.wav' and file_extension ~= '.aiff' then
-        return false
-      end
-    else
-      return false
-    end
-  end
-
-  return true
-end
-
-
-function validateSelectedMediaItem()
-
-  local media_item = reaper.GetSelectedMediaItem(0, 0)
-  local media_item_take = reaper.GetActiveTake(media_item)
-
-  if media_item_take then
-    local file_extension = mgf.getFileExtension(reaper.GetMediaSourceFileName(reaper.GetMediaItemTake_Source(media_item_take)))
-    if file_extension ~= '.wav' and file_extension ~= '.aiff' then
-      return false
-    end
-  else
-    return false
-  end
-
-  return true
-end
-
-
+-- Build Corpus: the selected items are the corpus.
 function onLoadCorpusPressed()
-
-  if not areAGandPythonSet() then
+  if not areAGandPythonSet() then return end
+  local items = selected_items()
+  if #items == 0 then
+    reaper.ShowMessageBox('Select the items of the corpus.', 'AudioGuide', 0)
     return
   end
-
-  local selected_item_number = reaper.CountSelectedMediaItems(0)
-  
-  if selected_item_number > 0 then
-
-    if not validateSelectedMediaItems() then
-      reaper.ShowMessageBox('Source file type must be wav or aiff', 'Error', 0)
-      return
-    end
-
-    is_corpus_ready = false
-
-    if #CORPUS_ITEMS > 0 then
-      magf.clearArtifacts(CORPUS_AFs)
-    end
-
-    CORPUS_ITEMS = {}
-    
-    for i=1, selected_item_number, 1 do
-      CORPUS_ITEMS[i]=reaper.GetSelectedMediaItem(0, i - 1);
-    end
-
-    is_corpus_ready = false
-    number_of_segments = 0
-    CORPUS_AFs = magf.segmentation(CORPUS_ITEMS, seg_threshold, seg_offset_rise, seg_multirise, debug_mode)
-    SEGMENTATION_IN_PROGRESS = true
-    reaper.defer(checkSegmentationSignalFile)
-  end
-
+  if not check_corpus_items(items) then return end
+  start_run(items, {})
 end
 
-
-function checkConcatenationSignalFile()
-  local signalfile
-
-  signalfile = io.open("/tmp/concatenation_signal_file", "r")
-  if signalfile then
-      signalfile:close()
-      os.remove("/tmp/concatenation_signal_file")
-      
-      magf.import_rpp(concatenation_selected_item, concatenation_rpp_path, concatenation_target_position, REAPER_CLI_PATH)
-      CONCATENATION_IN_PROGRESS = false
-      -- codice post comando di segmentazione
-
-  else
-      reaper.defer(checkConcatenationSignalFile)
-  end
-end
-
-
+-- Match Target: every selected item is a target, one after the other.
 function onMatchTargetPressed()
-
   if not is_corpus_ready then
     reaper.ShowMessageBox('No CORPUS found.', 'Warning', 0)
     return
   end
-
-  if not areAGandPythonSet() then
+  if not areAGandPythonSet() then return end
+  local items = selected_items()
+  if #items == 0 then
+    reaper.ShowMessageBox('Select one or more target items.', 'AudioGuide', 0)
     return
   end
-
-  local selected_item_number = reaper.CountSelectedMediaItems(0)
-
-  if selected_item_number > 0 then
-
-    if not validateSelectedMediaItem() then
-      reaper.ShowMessageBox('Source file type must be wav or aiff', 'Error', 0)
-      return
-    end
-
-     concatenation_selected_item = reaper.GetSelectedMediaItem(0,0)
-
-     concatenation_target_filename = reaper.GetMediaSourceFileName(reaper.GetMediaItemTake_Source(reaper.GetActiveTake(concatenation_selected_item)))
-  
-     concatenation_target_position = reaper.GetMediaItemInfo_Value(concatenation_selected_item, 'D_POSITION')
-    
-     concatenation_rpp_path = magf.concatenation(  concatenation_selected_item, CORPUS_ITEMS,
-                                          concatenation_target_filename, 
-                                          tsf_threshold, 
-                                          tsf_offset_rise, 
-                                          tsf_min_seg_len, 
-                                          tsf_max_seg_len, 
-                                          outputevent_align_peaks,
-                                          cga_limit_dur,
-                                          cga_onset_len,
-                                          cga_offset_len,
-                                          cga_allow_repetition,
-                                          cga_restrict_repetition,
-                                          cga_restrict_overlaps,
-                                          cga_clip_duration_to_target,
-                                          cga_trans_method,
-                                          cga_trans_random_min,
-                                          cga_trans_random_max,
-                                          search_mode_list,
-                                          search_mode_list_percentage,
-                                          descriptors_matrix,
-                                          si_min_segment,
-                                          si_min_segment_enabled,
-                                          si_max_segment,
-                                          si_max_segment_enabled,
-                                          si_min_frame,
-                                          si_min_frame_enabled,
-                                          si_max_frame,
-                                          si_max_frame_enabled,
-                                          si_min_overlap,
-                                          si_min_overlap_enabled,
-                                          si_max_overlap,
-                                          si_max_overlap_enabled,
-                                          debug_mode
-                                        )
-      if not debug_mode then
-        CONCATENATION_IN_PROGRESS = true
-        reaper.defer(checkConcatenationSignalFile)
-      end
-  end
+  if not check_targets(items) then return end
+  start_run(nil, items)
 end
-
 
 function initReAG()
 
-  signalfile = io.open("/tmp/concatenation_signal_file", "r")
-  if signalfile then
-      signalfile:close()
-      os.remove("/tmp/concatenation_signal_file")
-  end
-
-  magf.deleteSegmentationSignalFiles("/private/tmp")
+  magf.initJobs()
 
   preferencesWindowState = false
 
@@ -426,52 +619,12 @@ end
 
 
 function loop()
-  
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_WindowBg(), reaper.ImGui_ColorConvertDouble4ToU32(0.1, 0.1, 0.1, 1))
 
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Border(), reaper.ImGui_ColorConvertDouble4ToU32(0.45, 0.45, 0.45, 2)) 
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_BorderShadow(), reaper.ImGui_ColorConvertDouble4ToU32(0, 0, 0, 2))
+  tick_run()
 
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Header(), reaper.ImGui_ColorConvertDouble4ToU32(0.1, 0.1, 0.1, 2)) 
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_HeaderActive(), reaper.ImGui_ColorConvertDouble4ToU32(0.1, 0.1, 0.1, 2))
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_HeaderHovered(), reaper.ImGui_ColorConvertDouble4ToU32(0.18, 0.18, 0.18, 2)) 
+  ui.push()
 
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_MenuBarBg(), reaper.ImGui_ColorConvertDouble4ToU32(0.1, 0.1, 0.1, 2)) 
-
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Button(), reaper.ImGui_ColorConvertDouble4ToU32(0.18, 0.18, 0.18, 2))
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ButtonHovered(), reaper.ImGui_ColorConvertDouble4ToU32(0.3, 0.3, 0.3, 2))
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ButtonActive(), reaper.ImGui_ColorConvertDouble4ToU32(0.18, 0.18, 0.18, 2))
-
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_TitleBg(), reaper.ImGui_ColorConvertDouble4ToU32(0.14, 0.14, 0.14, 2)) 
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_TitleBgActive(), reaper.ImGui_ColorConvertDouble4ToU32(0.18, 0.18, 0.18, 2))
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_TitleBgCollapsed(), reaper.ImGui_ColorConvertDouble4ToU32(0.18, 0.18, 0.18, 2))
-
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_FrameBg(), reaper.ImGui_ColorConvertDouble4ToU32(0.18, 0.18, 0.18, 2))
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_FrameBgActive(), reaper.ImGui_ColorConvertDouble4ToU32(0.4, 0.4, 0.4, 2))
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_FrameBgHovered(), reaper.ImGui_ColorConvertDouble4ToU32(0.25, 0.25, 0.25, 2))
-
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_SliderGrab(), reaper.ImGui_ColorConvertDouble4ToU32(0.5, 0.5, 0.5, 2))
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_SliderGrabActive(), reaper.ImGui_ColorConvertDouble4ToU32(0.13, 0.13, 0.13, 2))
-  
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_CheckMark(), reaper.ImGui_ColorConvertDouble4ToU32(0.8, 0.8, 0.8, 2))
-
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Separator(), reaper.ImGui_ColorConvertDouble4ToU32(0.35, 0.35, 0.35, 2))
-
-  reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_ScrollbarSize(), 10)
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ScrollbarBg(), reaper.ImGui_ColorConvertDouble4ToU32(0.09, 0.09, 0.09, 1))
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ScrollbarGrab(), reaper.ImGui_ColorConvertDouble4ToU32(0.3, 0.3, 0.3, 1))
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ScrollbarGrabActive(), reaper.ImGui_ColorConvertDouble4ToU32(0.2, 0.2, 0.2, 1))
-  reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ScrollbarGrabHovered(), reaper.ImGui_ColorConvertDouble4ToU32(0.5, 0.5, 0.5, 1))
-  
-  reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_WindowRounding(), 7)
-  reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_ScrollbarRounding(), 7)
-  reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_GrabRounding(), 7)
-  reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_ChildRounding(), 7)
-  reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_FrameRounding(), 5) 
-  
-   
-
-  reaper.ImGui_PushFont(ctx, comic_sans)
+  reaper.ImGui_PushFont(ctx, font_body)
   reaper.ImGui_SetNextWindowSize(ctx, CURRENT_WINDOW_WIDTH, CURRENT_WINDOW_HEIGHT)
   local mw_visible, mw_open = reaper.ImGui_Begin(ctx, name, true, reaper.ImGui_WindowFlags_NoResize()  
                                                                   | reaper.ImGui_WindowFlags_NoCollapse()
@@ -509,52 +662,32 @@ function loop()
       end
     end
 
-    reaper.ImGui_PopFont(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleColor(ctx)
-    reaper.ImGui_PopStyleVar(ctx)
-    reaper.ImGui_PopStyleVar(ctx)
-    reaper.ImGui_PopStyleVar(ctx)  
-    reaper.ImGui_PopStyleVar(ctx)
-    reaper.ImGui_PopStyleVar(ctx)
-    reaper.ImGui_PopStyleVar(ctx)
-
   end
-  
+
+  -- after the if: a window that is not visible must pop what was pushed too
+  reaper.ImGui_PopFont(ctx)
+  ui.pop()
+
   if mw_open then
     reaper.defer(loop)
   end
 end
 
 
+-- The path pickers need js_ReaScriptAPI: without it they say so instead of
+-- stopping the script with "attempt to call a nil value".
+local function has_js_dialogs()
+  if reaper.APIExists('JS_Dialog_BrowseForFolder') then return true end
+  reaper.ShowMessageBox('Choosing a path needs the js_ReaScriptAPI extension (ReaPack: ReaTeam Extensions).', 'Missing dependency', 0)
+  return false
+end
+
 function preferencesWindow()
 
 
-  if reaper.ImGui_Button(ctx, 'Set Environment Path') then
+  if reaper.ImGui_Button(ctx, 'Set Environment Path') and has_js_dialogs() then
     local retval, folder = reaper.JS_Dialog_BrowseForFolder('', "/Applications")
-    if retval then
+    if retval == 1 then -- 0 = cancelled, -1 = error: both are true in Lua
       if magf.setEnvironmentPath(folder, mtt_audioguide_paths) then
 
         if magf.setAudioGuidePath(folder .. '/' .. magf.findFolderName(folder, 'audioguide'), mtt_audioguide_paths) == true then
@@ -605,10 +738,10 @@ function preferencesWindow()
 
   reaper.ImGui_NewLine(ctx)
   
-  if reaper.ImGui_Button(ctx, 'Override AudioGuide Path') then
+  if reaper.ImGui_Button(ctx, 'Override AudioGuide Path') and has_js_dialogs() then
     local retval, folder = reaper.JS_Dialog_BrowseForFolder('', os.getenv("HOME") .. "/Documents")
     
-    if retval then
+    if retval == 1 then -- 0 = cancelled, -1 = error: both are true in Lua
       if magf.setAudioGuidePath(folder, mtt_audioguide_paths) == true then
         reaper.ShowMessageBox('AudioGuide has been successfully localized.','Success',  0)
         is_AudioGuide_folder_set = true
@@ -626,9 +759,9 @@ function preferencesWindow()
     end
   end
 
-  if reaper.ImGui_Button(ctx, 'Override Python Path') then
+  if reaper.ImGui_Button(ctx, 'Override Python Path') and has_js_dialogs() then
     local retval, file = reaper.JS_Dialog_BrowseForOpenFiles('Select Python File', '/usr/local/bin', 'python3', '', false)
-    if retval then
+    if retval == 1 then -- 0 = cancelled, -1 = error: both are true in Lua
       if magf.setPython3Path(file, mtt_audioguide_paths) then
          reaper.ShowMessageBox( mgf.removePath(file),'Success', 0)
          is_python3_set = true
@@ -645,6 +778,13 @@ function preferencesWindow()
       reaper.ImGui_EndTooltip(ctx)
     end
   end
+
+  reaper.ImGui_NewLine(ctx)
+
+  if reaper.ImGui_Button(ctx, 'Reset Parameters') then
+    resetParams()
+  end
+  tooltip(magtooltips.PREF_RESET_PARAMS)
 end
 
 
@@ -753,6 +893,7 @@ function spassWindow()
 
   reaper.ImGui_SameLine(ctx);
   if reaper.ImGui_Button(ctx, '-##RemoveSpassObj' ..tostring(i)) and #search_mode_list > 1 then
+    descriptors_matrix[#search_mode_list] = nil -- its descriptors go with it
     table.remove(search_mode_list, #search_mode_list)
   end
 
@@ -763,6 +904,35 @@ function spassWindow()
     end
   end
 
+end
+
+
+local function tooltip(text)
+  if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled() |  reaper.ImGui_HoveredFlags_DelayNormal() | reaper.ImGui_HoveredFlags_NoSharedDelay())then
+    reaper.ImGui_SetTooltip(ctx, text)
+  end
+end
+
+
+-- What the script is doing, Cancel while it runs, the log of the last error.
+function GUI_StatusRow()
+  reaper.ImGui_SetCursorPosX(ctx, 8)
+  reaper.ImGui_AlignTextToFramePadding(ctx)
+  reaper.ImGui_Text(ctx, status_text)
+
+  if CONCATENATION_IN_PROGRESS or SEGMENTATION_IN_PROGRESS then
+    reaper.ImGui_SameLine(ctx)
+    if reaper.ImGui_SmallButton(ctx, 'Cancel') then
+      cancelRun(false)
+    end
+    tooltip(magtooltips.CANCEL_BUTTON)
+  elseif last_error and last_error.log ~= '' then
+    reaper.ImGui_SameLine(ctx)
+    if reaper.ImGui_SmallButton(ctx, 'Show log') then
+      reaper.ShowMessageBox(last_error.title .. '\n\n' .. last_error.log, 'AudioGuide', 0)
+    end
+    tooltip(magtooltips.SHOW_LOG_BUTTON)
+  end
 end
 
 
@@ -813,13 +983,26 @@ function GUI_BuildCorpusButton()
 end
 
 
-function GUI_MinimizeButton()
-  local spazioSinistra = reaper.ImGui_GetWindowWidth(ctx) - 89 - 72;
-  reaper.ImGui_SetCursorPosX(ctx, spazioSinistra);
+-- Width of a button with this label, at the current font and frame padding.
+local function button_w(label)
+  local pad_x = reaper.ImGui_GetStyleVar(ctx, reaper.ImGui_StyleVar_FramePadding())
+  return reaper.ImGui_CalcTextSize(ctx, label) + 2 * pad_x
+end
 
+-- X of the Preferences button: its right edge on the window's right padding,
+-- as far from the edge as the first button is from the left one.
+local function preferences_x()
+  local pad_x = reaper.ImGui_GetStyleVar(ctx, reaper.ImGui_StyleVar_WindowPadding())
+  return reaper.ImGui_GetWindowWidth(ctx) - pad_x - button_w('Preferences')
+end
+
+function GUI_MinimizeButton()
   local minimized_button_name = 'Minimize'
 
   if MINIMIZED then minimized_button_name = 'Maximize' else minimized_button_name = 'Minimize' end
+
+  local spacing_x = reaper.ImGui_GetStyleVar(ctx, reaper.ImGui_StyleVar_ItemSpacing())
+  reaper.ImGui_SetCursorPosX(ctx, preferences_x() - spacing_x - button_w(minimized_button_name))
 
   if reaper.ImGui_Button(ctx, minimized_button_name) then
     if MINIMIZED then
@@ -842,8 +1025,7 @@ end
 
 
 function GUI_PreferencesButton()
-  local spazioSinistra = reaper.ImGui_GetWindowWidth(ctx) - 89;
-  reaper.ImGui_SetCursorPosX(ctx, spazioSinistra);
+  reaper.ImGui_SetCursorPosX(ctx, preferences_x())
 
   if reaper.ImGui_Button(ctx, 'Preferences') then
     preferencesWindowState = not preferencesWindowState
@@ -860,13 +1042,13 @@ end
 
 function GUI_TargetSoundFilesParameters()
   reaper.ImGui_PopFont(ctx)
-  reaper.ImGui_PushFont(ctx, comic_sans_smaller)
+  reaper.ImGui_PushFont(ctx, font_spacer)
   reaper.ImGui_NewLine(ctx)
   reaper.ImGui_PopFont(ctx)
-  reaper.ImGui_PushFont(ctx, comic_sans)
+  reaper.ImGui_PushFont(ctx, font_body)
 
 
-retval, tsf_threshold = reaper.ImGui_SliderInt(ctx,'tsf_threshold',tsf_threshold,-80,-3)
+retval, S.tsf_threshold = reaper.ImGui_SliderInt(ctx,'tsf_threshold',S.tsf_threshold,-80,-3)
 
 if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled() |  reaper.ImGui_HoveredFlags_DelayNormal() | reaper.ImGui_HoveredFlags_NoSharedDelay())then
   reaper.ImGui_SetTooltip(ctx, magtooltips.TSF_THRESHOLD)
@@ -875,7 +1057,7 @@ if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled()
   end
 end
 
-retval, tsf_offset_rise = reaper.ImGui_SliderDouble(ctx,'tsf_offset_rise',tsf_offset_rise,1.0,2.0)
+retval, S.tsf_offset_rise = reaper.ImGui_SliderDouble(ctx,'tsf_offset_rise',S.tsf_offset_rise,1.0,2.0)
 
 if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled() |  reaper.ImGui_HoveredFlags_DelayNormal() | reaper.ImGui_HoveredFlags_NoSharedDelay())then
   reaper.ImGui_SetTooltip(ctx, magtooltips.TSF_OFFSET_RISE)
@@ -884,8 +1066,8 @@ if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled()
   end
 end
 
-retval, tsf_min_seg_len = reaper.ImGui_SliderDouble(ctx,'tsf_min_seg_len',tsf_min_seg_len,0.05,5)
-if tsf_max_seg_len <= tsf_min_seg_len then tsf_max_seg_len = tsf_min_seg_len + 0.05 end
+retval, S.tsf_min_seg_len = reaper.ImGui_SliderDouble(ctx,'tsf_min_seg_len',S.tsf_min_seg_len,0.05,5)
+if S.tsf_max_seg_len <= S.tsf_min_seg_len then S.tsf_max_seg_len = S.tsf_min_seg_len + 0.05 end
 
 if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled() |  reaper.ImGui_HoveredFlags_DelayNormal() | reaper.ImGui_HoveredFlags_NoSharedDelay())then
   reaper.ImGui_SetTooltip(ctx, magtooltips.TSF_MIN_SEG_LEN)
@@ -894,8 +1076,8 @@ if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled()
   end
 end
 
-retval, tsf_max_seg_len = reaper.ImGui_SliderDouble(ctx,'tsf_max_seg_len',tsf_max_seg_len,0.1,5.05)
-if tsf_min_seg_len >= tsf_max_seg_len then tsf_min_seg_len = tsf_max_seg_len - 0.05 end
+retval, S.tsf_max_seg_len = reaper.ImGui_SliderDouble(ctx,'tsf_max_seg_len',S.tsf_max_seg_len,0.1,5.05)
+if S.tsf_min_seg_len >= S.tsf_max_seg_len then S.tsf_min_seg_len = S.tsf_max_seg_len - 0.05 end
 
 if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled() |  reaper.ImGui_HoveredFlags_DelayNormal() | reaper.ImGui_HoveredFlags_NoSharedDelay())then
   reaper.ImGui_SetTooltip(ctx, magtooltips.TSF_MAX_SEG_LEN)
@@ -910,12 +1092,12 @@ end
 
 function GUI_SegmentationArguments()
   reaper.ImGui_PopFont(ctx)
-  reaper.ImGui_PushFont(ctx, comic_sans_smaller)
+  reaper.ImGui_PushFont(ctx, font_spacer)
   reaper.ImGui_NewLine(ctx)
   reaper.ImGui_PopFont(ctx)
-  reaper.ImGui_PushFont(ctx, comic_sans)
+  reaper.ImGui_PushFont(ctx, font_body)
 
-  retval, seg_threshold = reaper.ImGui_SliderInt(ctx,'seg_threshold',seg_threshold,-80,-3)
+  retval, S.seg_threshold = reaper.ImGui_SliderInt(ctx,'seg_threshold',S.seg_threshold,-80,-3)
 
   if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled() |  reaper.ImGui_HoveredFlags_DelayNormal() | reaper.ImGui_HoveredFlags_NoSharedDelay())then
     reaper.ImGui_SetTooltip(ctx, magtooltips.SEG_THRESHOLD)
@@ -924,7 +1106,7 @@ function GUI_SegmentationArguments()
     end
   end
 
-  retval, seg_offset_rise = reaper.ImGui_SliderDouble(ctx,'seg_offset_rise',seg_offset_rise,1.0,2.0)
+  retval, S.seg_offset_rise = reaper.ImGui_SliderDouble(ctx,'seg_offset_rise',S.seg_offset_rise,1.0,2.0)
 
   if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled() |  reaper.ImGui_HoveredFlags_DelayNormal() | reaper.ImGui_HoveredFlags_NoSharedDelay())then
     reaper.ImGui_SetTooltip(ctx, magtooltips.SEG_OFFSET_RISE)
@@ -933,7 +1115,7 @@ function GUI_SegmentationArguments()
     end
   end
 
-  retval, seg_multirise = reaper.ImGui_Checkbox(ctx,'seg_multirise', seg_multirise)
+  retval, S.seg_multirise = reaper.ImGui_Checkbox(ctx,'seg_multirise', S.seg_multirise)
 
   if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled() |  reaper.ImGui_HoveredFlags_DelayNormal() | reaper.ImGui_HoveredFlags_NoSharedDelay())then
     reaper.ImGui_SetTooltip(ctx, magtooltips.SEG_MULTI_RISE)
@@ -948,13 +1130,13 @@ end
 
 function GUI_CorpusParameters()
   reaper.ImGui_PopFont(ctx)
-  reaper.ImGui_PushFont(ctx, comic_sans_smaller)
+  reaper.ImGui_PushFont(ctx, font_spacer)
   reaper.ImGui_NewLine(ctx)
   reaper.ImGui_PopFont(ctx)
-  reaper.ImGui_PushFont(ctx, comic_sans)
+  reaper.ImGui_PushFont(ctx, font_body)
 
 
-retval, cga_restrict_overlaps = reaper.ImGui_SliderInt(ctx,'cga_restrict_overlaps',cga_restrict_overlaps, 1, 100)
+retval, S.cga_restrict_overlaps = reaper.ImGui_SliderInt(ctx,'cga_restrict_overlaps',S.cga_restrict_overlaps, 1, 100)
 
 if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled() |  reaper.ImGui_HoveredFlags_DelayNormal() | reaper.ImGui_HoveredFlags_NoSharedDelay())then
   reaper.ImGui_SetTooltip(ctx, magtooltips.CGA_RESTRICT_OVERLAPS)
@@ -963,7 +1145,7 @@ if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled()
   end
 end
 
-retval, cga_onset_len = reaper.ImGui_SliderInt(ctx,'cga_onset_len',cga_onset_len, 1, 100)
+retval, S.cga_onset_len = reaper.ImGui_SliderInt(ctx,'cga_onset_len',S.cga_onset_len, 1, 100)
 
 if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled() |  reaper.ImGui_HoveredFlags_DelayNormal() | reaper.ImGui_HoveredFlags_NoSharedDelay())then
   reaper.ImGui_SetTooltip(ctx, magtooltips.CGA_ONSET_LEN)
@@ -972,7 +1154,7 @@ if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled()
   end
 end
 
-retval, cga_offset_len = reaper.ImGui_SliderInt(ctx,'cga_offset_len',cga_offset_len, 1, 100)
+retval, S.cga_offset_len = reaper.ImGui_SliderInt(ctx,'cga_offset_len',S.cga_offset_len, 1, 100)
 
 if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled() |  reaper.ImGui_HoveredFlags_DelayNormal() | reaper.ImGui_HoveredFlags_NoSharedDelay())then
   reaper.ImGui_SetTooltip(ctx, magtooltips.CGA_OFFSET_LEN)
@@ -981,7 +1163,7 @@ if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled()
   end
 end
 
-retval, cga_limit_dur = reaper.ImGui_SliderDouble(ctx,'cga_limit_dur',cga_limit_dur,0.0,5.0)
+retval, S.cga_limit_dur = reaper.ImGui_SliderDouble(ctx,'cga_limit_dur',S.cga_limit_dur,0.0,5.0)
 
 if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled() |  reaper.ImGui_HoveredFlags_DelayNormal() | reaper.ImGui_HoveredFlags_NoSharedDelay())then
   reaper.ImGui_SetTooltip(ctx, magtooltips.CGA_LIMIT_DUR)
@@ -992,13 +1174,13 @@ end
 
 
 reaper.ImGui_PopFont(ctx)
-reaper.ImGui_PushFont(ctx, comic_sans_smaller)
+reaper.ImGui_PushFont(ctx, font_spacer)
 reaper.ImGui_NewLine(ctx)
 reaper.ImGui_NewLine(ctx)
 reaper.ImGui_PopFont(ctx)
-reaper.ImGui_PushFont(ctx, comic_sans)
+reaper.ImGui_PushFont(ctx, font_body)
 
-retval, cga_allow_repetition = reaper.ImGui_Checkbox(ctx,'cga_allow_repetition', cga_allow_repetition)
+retval, S.cga_allow_repetition = reaper.ImGui_Checkbox(ctx,'cga_allow_repetition', S.cga_allow_repetition)
 
 if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled() |  reaper.ImGui_HoveredFlags_DelayNormal() | reaper.ImGui_HoveredFlags_NoSharedDelay())then
   reaper.ImGui_SetTooltip(ctx, magtooltips.CGA_ALLOW_REPETITION)
@@ -1007,13 +1189,13 @@ if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled()
   end
 end
 
-if cga_allow_repetition == false then
+if S.cga_allow_repetition == false then
   reaper.ImGui_BeginDisabled(ctx, true)
-  retval, cga_restrict_repetition = reaper.ImGui_SliderDouble(ctx,'cga_restrict_repetition',cga_restrict_repetition, 0.0, 5.0)
+  retval, S.cga_restrict_repetition = reaper.ImGui_SliderDouble(ctx,'cga_restrict_repetition',S.cga_restrict_repetition, 0.0, 5.0)
   reaper.ImGui_EndDisabled(ctx)
 
 else
-  retval, cga_restrict_repetition = reaper.ImGui_SliderDouble(ctx,'cga_restrict_repetition',cga_restrict_repetition, 0.0, 5.0)
+  retval, S.cga_restrict_repetition = reaper.ImGui_SliderDouble(ctx,'cga_restrict_repetition',S.cga_restrict_repetition, 0.0, 5.0)
 end
 
 if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled() |  reaper.ImGui_HoveredFlags_DelayNormal() | reaper.ImGui_HoveredFlags_NoSharedDelay())then
@@ -1024,20 +1206,20 @@ if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled()
 end
 
 reaper.ImGui_PopFont(ctx)
-reaper.ImGui_PushFont(ctx, comic_sans_smaller)
+reaper.ImGui_PushFont(ctx, font_spacer)
 reaper.ImGui_NewLine(ctx)
 reaper.ImGui_NewLine(ctx)
 reaper.ImGui_PopFont(ctx)
-reaper.ImGui_PushFont(ctx, comic_sans)
+reaper.ImGui_PushFont(ctx, font_body)
 
 reaper.ImGui_SetNextItemWidth(ctx, 100)
-local retvalTransMethod, selected_cga_trans_method = reaper.ImGui_Combo(ctx, 'cga_trans_method', cga_trans_method, TRANS_METHOD_LIST, 4)
+local retvalTransMethod, selected_cga_trans_method = reaper.ImGui_Combo(ctx, 'cga_trans_method', S.cga_trans_method, TRANS_METHOD_LIST, 4)
 
 if retvalTransMethod then
-  cga_trans_method = selected_cga_trans_method
+  S.cga_trans_method = selected_cga_trans_method
 end
 
-if cga_trans_method == 1 then
+if S.cga_trans_method == 1 then
   reaper.ImGui_BeginDisabled(ctx,false)
 else
   reaper.ImGui_BeginDisabled(ctx,true)
@@ -1045,20 +1227,20 @@ end
 
 reaper.ImGui_SetNextItemWidth(ctx, 100)
 
-local retvalDrag, ret_cga_trans_random_min, ret_cga_trans_random_max = reaper.ImGui_DragIntRange2(ctx, 'min/max_pitch', cga_trans_random_min, cga_trans_random_max, 0.3, -24, 24, "%d st", "%d st")
-cga_trans_random_max = ret_cga_trans_random_max
-cga_trans_random_min = ret_cga_trans_random_min
+local retvalDrag, ret_cga_trans_random_min, ret_cga_trans_random_max = reaper.ImGui_DragIntRange2(ctx, 'min/max_pitch', S.cga_trans_random_min, S.cga_trans_random_max, 0.3, -24, 24, "%d st", "%d st")
+S.cga_trans_random_max = ret_cga_trans_random_max
+S.cga_trans_random_min = ret_cga_trans_random_min
 
 reaper.ImGui_EndDisabled(ctx)
 
 reaper.ImGui_PopFont(ctx)
-reaper.ImGui_PushFont(ctx, comic_sans_smaller)
+reaper.ImGui_PushFont(ctx, font_spacer)
 reaper.ImGui_NewLine(ctx)
 reaper.ImGui_NewLine(ctx)
 reaper.ImGui_PopFont(ctx)
-reaper.ImGui_PushFont(ctx, comic_sans)
+reaper.ImGui_PushFont(ctx, font_body)
 
-retval, cga_clip_duration_to_target = reaper.ImGui_Checkbox(ctx,'cga_clip_duration_to_target', cga_clip_duration_to_target)
+retval, S.cga_clip_duration_to_target = reaper.ImGui_Checkbox(ctx,'cga_clip_duration_to_target', S.cga_clip_duration_to_target)
 
 if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled() |  reaper.ImGui_HoveredFlags_DelayNormal() | reaper.ImGui_HoveredFlags_NoSharedDelay())then
   reaper.ImGui_SetTooltip(ctx, magtooltips.CGA_CLIP_DUR_TO_TARGET)
@@ -1067,7 +1249,7 @@ if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled()
   end
 end
 
-retval, outputevent_align_peaks = reaper.ImGui_Checkbox(ctx,'align_peaks', outputevent_align_peaks)
+retval, S.outputevent_align_peaks = reaper.ImGui_Checkbox(ctx,'align_peaks', S.outputevent_align_peaks)
 
 if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled() |  reaper.ImGui_HoveredFlags_DelayNormal() | reaper.ImGui_HoveredFlags_NoSharedDelay())then
   reaper.ImGui_SetTooltip(ctx, magtooltips.ALIGN_PEAKS)
@@ -1083,12 +1265,12 @@ end
 
 function GUI_SuperimposeParameters()
   reaper.ImGui_PopFont(ctx)
-      reaper.ImGui_PushFont(ctx, comic_sans_smaller)
+      reaper.ImGui_PushFont(ctx, font_spacer)
       reaper.ImGui_NewLine(ctx)
       reaper.ImGui_PopFont(ctx)
-      reaper.ImGui_PushFont(ctx, comic_sans)
+      reaper.ImGui_PushFont(ctx, font_body)
   
-      si_min_segment_enabled_retval, si_min_segment_enabled = reaper.ImGui_Checkbox(ctx,'##si_min_segment_enabled', si_min_segment_enabled)
+      si_min_segment_enabled_retval, S.si_min_segment_enabled = reaper.ImGui_Checkbox(ctx,'##si_min_segment_enabled', S.si_min_segment_enabled)
 
       if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled() |  reaper.ImGui_HoveredFlags_DelayNormal() | reaper.ImGui_HoveredFlags_NoSharedDelay())then
         reaper.ImGui_SetTooltip(ctx, magtooltips.SI_ENABLE_MIN_SEG)
@@ -1098,8 +1280,8 @@ function GUI_SuperimposeParameters()
       end
 
       reaper.ImGui_SameLine(ctx);
-      reaper.ImGui_BeginDisabled(ctx, not si_min_segment_enabled)
-      retval, si_min_segment = reaper.ImGui_SliderInt(ctx,'si_min_segment',si_min_segment, 0, 100)
+      reaper.ImGui_BeginDisabled(ctx, not S.si_min_segment_enabled)
+      retval, S.si_min_segment = reaper.ImGui_SliderInt(ctx,'si_min_segment',S.si_min_segment, 0, 100)
       reaper.ImGui_EndDisabled(ctx)
 
       if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled() |  reaper.ImGui_HoveredFlags_DelayNormal() | reaper.ImGui_HoveredFlags_NoSharedDelay())then
@@ -1110,15 +1292,15 @@ function GUI_SuperimposeParameters()
       end
 
 
-      if si_min_segment_enabled_retval and si_min_segment_enabled then 
-        if si_max_segment < si_min_segment then si_min_segment = si_max_segment end
+      if si_min_segment_enabled_retval and S.si_min_segment_enabled then 
+        if S.si_max_segment < S.si_min_segment then S.si_min_segment = S.si_max_segment end
       end
 
-      if retval and si_min_segment_enabled and si_max_segment_enabled then
-        if si_min_segment > si_max_segment then si_max_segment = si_min_segment end
+      if retval and S.si_min_segment_enabled and S.si_max_segment_enabled then
+        if S.si_min_segment > S.si_max_segment then S.si_max_segment = S.si_min_segment end
       end
 
-      si_max_segment_enabled_retval, si_max_segment_enabled = reaper.ImGui_Checkbox(ctx,'##si_max_segment_enabled', si_max_segment_enabled)
+      si_max_segment_enabled_retval, S.si_max_segment_enabled = reaper.ImGui_Checkbox(ctx,'##si_max_segment_enabled', S.si_max_segment_enabled)
 
       if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled() |  reaper.ImGui_HoveredFlags_DelayNormal() | reaper.ImGui_HoveredFlags_NoSharedDelay())then
         reaper.ImGui_SetTooltip(ctx, magtooltips.SI_ENABLE_MAX_SEG)
@@ -1128,8 +1310,8 @@ function GUI_SuperimposeParameters()
       end
 
       reaper.ImGui_SameLine(ctx);
-      reaper.ImGui_BeginDisabled(ctx, not si_max_segment_enabled)
-      retval, si_max_segment = reaper.ImGui_SliderInt(ctx,'si_max_segment',si_max_segment, 1, 100)
+      reaper.ImGui_BeginDisabled(ctx, not S.si_max_segment_enabled)
+      retval, S.si_max_segment = reaper.ImGui_SliderInt(ctx,'si_max_segment',S.si_max_segment, 1, 100)
       reaper.ImGui_EndDisabled(ctx)
 
       if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled() |  reaper.ImGui_HoveredFlags_DelayNormal() | reaper.ImGui_HoveredFlags_NoSharedDelay())then
@@ -1139,21 +1321,21 @@ function GUI_SuperimposeParameters()
         end
       end
 
-      if si_max_segment_enabled_retval and si_max_segment_enabled then 
-        if si_min_segment > si_max_segment then si_max_segment = si_min_segment end
+      if si_max_segment_enabled_retval and S.si_max_segment_enabled then 
+        if S.si_min_segment > S.si_max_segment then S.si_max_segment = S.si_min_segment end
       end
 
-      if retval and si_min_segment_enabled and si_max_segment_enabled then
-        if si_max_segment < si_min_segment then si_min_segment = si_max_segment end
+      if retval and S.si_min_segment_enabled and S.si_max_segment_enabled then
+        if S.si_max_segment < S.si_min_segment then S.si_min_segment = S.si_max_segment end
       end
 
-      if si_min_segment_enabled and si_max_segment_enabled then
-          if si_max_segment > 100 then si_max_segment = 100 end
-          if si_min_segment < 0 then si_min_segment = 0 end
+      if S.si_min_segment_enabled and S.si_max_segment_enabled then
+          if S.si_max_segment > 100 then S.si_max_segment = 100 end
+          if S.si_min_segment < 0 then S.si_min_segment = 0 end
       end
       
 
-      si_min_frame_enabled_retval, si_min_frame_enabled = reaper.ImGui_Checkbox(ctx,'##si_min_frame_enabled', si_min_frame_enabled)
+      si_min_frame_enabled_retval, S.si_min_frame_enabled = reaper.ImGui_Checkbox(ctx,'##si_min_frame_enabled', S.si_min_frame_enabled)
 
       if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled() |  reaper.ImGui_HoveredFlags_DelayNormal() | reaper.ImGui_HoveredFlags_NoSharedDelay())then
         reaper.ImGui_SetTooltip(ctx, magtooltips.SI_ENABLE_MIN_FRAME)
@@ -1163,8 +1345,8 @@ function GUI_SuperimposeParameters()
       end
 
       reaper.ImGui_SameLine(ctx);
-      reaper.ImGui_BeginDisabled(ctx, not si_min_frame_enabled)
-      retval, si_min_frame = reaper.ImGui_SliderInt(ctx,'si_min_frame',si_min_frame, 0, 100)
+      reaper.ImGui_BeginDisabled(ctx, not S.si_min_frame_enabled)
+      retval, S.si_min_frame = reaper.ImGui_SliderInt(ctx,'si_min_frame',S.si_min_frame, 0, 100)
       reaper.ImGui_EndDisabled(ctx)
 
       if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled() |  reaper.ImGui_HoveredFlags_DelayNormal() | reaper.ImGui_HoveredFlags_NoSharedDelay())then
@@ -1174,15 +1356,15 @@ function GUI_SuperimposeParameters()
         end
       end
 
-      if si_min_frame_enabled_retval and si_min_frame_enabled then 
-        if si_max_frame < si_min_frame then si_min_frame = si_max_frame end
+      if si_min_frame_enabled_retval and S.si_min_frame_enabled then 
+        if S.si_max_frame < S.si_min_frame then S.si_min_frame = S.si_max_frame end
       end
 
-      if retval and si_min_frame_enabled and si_max_frame_enabled then
-        if si_min_frame > si_max_frame then si_max_frame = si_min_frame end
+      if retval and S.si_min_frame_enabled and S.si_max_frame_enabled then
+        if S.si_min_frame > S.si_max_frame then S.si_max_frame = S.si_min_frame end
       end
 
-      si_max_frame_enabled_retval, si_max_frame_enabled = reaper.ImGui_Checkbox(ctx,'##si_max_frame_enabled', si_max_frame_enabled)
+      si_max_frame_enabled_retval, S.si_max_frame_enabled = reaper.ImGui_Checkbox(ctx,'##si_max_frame_enabled', S.si_max_frame_enabled)
 
       if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled() |  reaper.ImGui_HoveredFlags_DelayNormal() | reaper.ImGui_HoveredFlags_NoSharedDelay())then
         reaper.ImGui_SetTooltip(ctx, magtooltips.SI_ENABLE_MAX_FRAME)
@@ -1192,8 +1374,8 @@ function GUI_SuperimposeParameters()
       end
 
       reaper.ImGui_SameLine(ctx);
-      reaper.ImGui_BeginDisabled(ctx, not si_max_frame_enabled)
-      retval, si_max_frame = reaper.ImGui_SliderInt(ctx,'si_max_frame',si_max_frame, 1, 100)
+      reaper.ImGui_BeginDisabled(ctx, not S.si_max_frame_enabled)
+      retval, S.si_max_frame = reaper.ImGui_SliderInt(ctx,'si_max_frame',S.si_max_frame, 1, 100)
       reaper.ImGui_EndDisabled(ctx)
 
       if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled() |  reaper.ImGui_HoveredFlags_DelayNormal() | reaper.ImGui_HoveredFlags_NoSharedDelay())then
@@ -1203,20 +1385,20 @@ function GUI_SuperimposeParameters()
         end
       end
 
-      if si_max_frame_enabled_retval and si_max_frame_enabled then 
-        if si_min_frame > si_max_frame then si_max_frame = si_min_frame end
+      if si_max_frame_enabled_retval and S.si_max_frame_enabled then 
+        if S.si_min_frame > S.si_max_frame then S.si_max_frame = S.si_min_frame end
       end
 
-      if retval and si_min_frame_enabled and si_max_frame_enabled then
-        if si_max_frame < si_min_frame then si_min_frame = si_max_frame end
+      if retval and S.si_min_frame_enabled and S.si_max_frame_enabled then
+        if S.si_max_frame < S.si_min_frame then S.si_min_frame = S.si_max_frame end
       end
 
-      if si_min_frame_enabled and si_max_frame_enabled then
-          if si_max_frame > 100 then si_max_frame = 100 end
-          if si_min_frame < 0 then si_min_frame = 0 end
+      if S.si_min_frame_enabled and S.si_max_frame_enabled then
+          if S.si_max_frame > 100 then S.si_max_frame = 100 end
+          if S.si_min_frame < 0 then S.si_min_frame = 0 end
       end
 
-      si_min_overlap_enabled_retval, si_min_overlap_enabled = reaper.ImGui_Checkbox(ctx,'##si_min_overlap_enabled', si_min_overlap_enabled)
+      si_min_overlap_enabled_retval, S.si_min_overlap_enabled = reaper.ImGui_Checkbox(ctx,'##si_min_overlap_enabled', S.si_min_overlap_enabled)
 
       if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled() |  reaper.ImGui_HoveredFlags_DelayNormal() | reaper.ImGui_HoveredFlags_NoSharedDelay())then
         reaper.ImGui_SetTooltip(ctx, magtooltips.SI_ENABLE_MIN_OVERLAP)
@@ -1226,8 +1408,8 @@ function GUI_SuperimposeParameters()
       end
 
       reaper.ImGui_SameLine(ctx);
-      reaper.ImGui_BeginDisabled(ctx, not si_min_overlap_enabled)
-      retval, si_min_overlap = reaper.ImGui_SliderInt(ctx,'si_min_overlap',si_min_overlap, 0, 100)
+      reaper.ImGui_BeginDisabled(ctx, not S.si_min_overlap_enabled)
+      retval, S.si_min_overlap = reaper.ImGui_SliderInt(ctx,'si_min_overlap',S.si_min_overlap, 0, 100)
       reaper.ImGui_EndDisabled(ctx)
 
       if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled() |  reaper.ImGui_HoveredFlags_DelayNormal() | reaper.ImGui_HoveredFlags_NoSharedDelay())then
@@ -1237,15 +1419,15 @@ function GUI_SuperimposeParameters()
         end
       end
 
-      if si_min_overlap_enabled_retval and si_min_overlap_enabled then 
-        if si_max_overlap < si_min_overlap then si_min_overlap = si_max_overlap end
+      if si_min_overlap_enabled_retval and S.si_min_overlap_enabled then 
+        if S.si_max_overlap < S.si_min_overlap then S.si_min_overlap = S.si_max_overlap end
       end
 
-      if retval and si_min_overlap_enabled and si_max_overlap_enabled then
-        if si_min_overlap > si_max_overlap then si_max_overlap = si_min_overlap end
+      if retval and S.si_min_overlap_enabled and S.si_max_overlap_enabled then
+        if S.si_min_overlap > S.si_max_overlap then S.si_max_overlap = S.si_min_overlap end
       end
 
-      si_max_overlap_enabled_retval, si_max_overlap_enabled = reaper.ImGui_Checkbox(ctx,'##si_max_overlap_enabled', si_max_overlap_enabled)
+      si_max_overlap_enabled_retval, S.si_max_overlap_enabled = reaper.ImGui_Checkbox(ctx,'##si_max_overlap_enabled', S.si_max_overlap_enabled)
 
       if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled() |  reaper.ImGui_HoveredFlags_DelayNormal() | reaper.ImGui_HoveredFlags_NoSharedDelay())then
         reaper.ImGui_SetTooltip(ctx, magtooltips.SI_ENABLE_MAX_OVERLAP)
@@ -1255,8 +1437,8 @@ function GUI_SuperimposeParameters()
       end
 
       reaper.ImGui_SameLine(ctx);
-      reaper.ImGui_BeginDisabled(ctx, not si_max_overlap_enabled)
-      retval, si_max_overlap = reaper.ImGui_SliderInt(ctx,'si_max_overlap',si_max_overlap, 0, 100)
+      reaper.ImGui_BeginDisabled(ctx, not S.si_max_overlap_enabled)
+      retval, S.si_max_overlap = reaper.ImGui_SliderInt(ctx,'si_max_overlap',S.si_max_overlap, 0, 100)
       reaper.ImGui_EndDisabled(ctx)
 
       if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled() |  reaper.ImGui_HoveredFlags_DelayNormal() | reaper.ImGui_HoveredFlags_NoSharedDelay())then
@@ -1266,17 +1448,17 @@ function GUI_SuperimposeParameters()
         end
       end
 
-      if si_max_overlap_enabled_retval and si_max_overlap_enabled then 
-        if si_min_overlap > si_max_overlap then si_max_overlap = si_min_overlap end
+      if si_max_overlap_enabled_retval and S.si_max_overlap_enabled then 
+        if S.si_min_overlap > S.si_max_overlap then S.si_max_overlap = S.si_min_overlap end
       end
 
-      if retval and si_min_overlap_enabled and si_max_overlap_enabled then
-        if si_max_overlap < si_min_overlap then si_min_overlap = si_max_overlap end
+      if retval and S.si_min_overlap_enabled and S.si_max_overlap_enabled then
+        if S.si_max_overlap < S.si_min_overlap then S.si_min_overlap = S.si_max_overlap end
       end
 
-      if si_min_overlap_enabled and si_max_overlap_enabled then
-          if si_max_overlap > 100 then si_max_overlap = 100 end
-          if si_min_overlap < 0 then si_min_overlap = 0 end
+      if S.si_min_overlap_enabled and S.si_max_overlap_enabled then
+          if S.si_max_overlap > 100 then S.si_max_overlap = 100 end
+          if S.si_min_overlap < 0 then S.si_min_overlap = 0 end
       end
 
       return 178
@@ -1285,10 +1467,10 @@ end
 
 function GUI_SearchPasses()
   reaper.ImGui_PopFont(ctx)
-  reaper.ImGui_PushFont(ctx, comic_sans_smaller)
+  reaper.ImGui_PushFont(ctx, font_spacer)
   reaper.ImGui_NewLine(ctx)
   reaper.ImGui_PopFont(ctx)
-  reaper.ImGui_PushFont(ctx, comic_sans)
+  reaper.ImGui_PushFont(ctx, font_body)
   reaper.ImGui_SetCursorPosX(ctx, 3);
   if reaper.ImGui_BeginChild(ctx, 'Spass Window', MAIN_WINDOW_WIDTH - 30, SPASS_WINDOW_HEIGHT, reaper.ImGui_ChildFlags_Border(),reaper.ImGui_WindowFlags_HorizontalScrollbar()) then
 
@@ -1303,14 +1485,13 @@ end
 
 function GUI_ParameterSeparatorMacro()
   reaper.ImGui_PopFont(ctx)
-  reaper.ImGui_PushFont(ctx, comic_sans_smaller)
+  reaper.ImGui_PushFont(ctx, font_spacer)
   reaper.ImGui_NewLine(ctx)
   reaper.ImGui_Separator(ctx)
   reaper.ImGui_NewLine(ctx)
   reaper.ImGui_NewLine(ctx)
   reaper.ImGui_PopFont(ctx)
-  reaper.ImGui_PushFont(ctx, comic_sans_bigger)
-  reaper.ImGui_SetCursorPosX(ctx, 0);
+  reaper.ImGui_PushFont(ctx, font_header)
 end
 
 
@@ -1318,7 +1499,7 @@ function mainWindow()
 
   local window_height_increment = 0
 
-  reaper.ImGui_PushFont(ctx, comic_sans)
+  reaper.ImGui_PushFont(ctx, font_body)
 
   reaper.ImGui_SetCursorPosX(ctx, 8)
 
@@ -1329,7 +1510,7 @@ function mainWindow()
   GUI_BuildCorpusButton()
 
   reaper.ImGui_SameLine(ctx);
-  reaper.ImGui_Text(ctx, 'Corpus Segments: ' .. tostring(number_of_segments))
+  reaper.ImGui_Text(ctx, 'Segments: ' .. tostring(number_of_segments))
 
   reaper.ImGui_SameLine(ctx);
   if CONCATENATION_IN_PROGRESS or SEGMENTATION_IN_PROGRESS then
@@ -1343,28 +1524,31 @@ function mainWindow()
   reaper.ImGui_SameLine(ctx);
 
   GUI_PreferencesButton()
-  
+
+  GUI_StatusRow()
+
   if MINIMIZED == false then
 
-    reaper.ImGui_PushFont(ctx, comic_sans_smaller)
+    reaper.ImGui_PushFont(ctx, font_spacer)
     reaper.ImGui_NewLine(ctx)
     reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Separator(), reaper.ImGui_ColorConvertDouble4ToU32(0.7, 0.7, 0.7, 2))
     reaper.ImGui_Separator(ctx)
     reaper.ImGui_PopStyleColor(ctx)
     reaper.ImGui_PopFont(ctx)
 
-    if reaper.ImGui_BeginChild(ctx, '##ParametersInvisibleWindow', CURRENT_WINDOW_WIDTH - 12, CURRENT_WINDOW_HEIGHT - 90, nil, nil) then
+    if reaper.ImGui_BeginChild(ctx, '##ParametersInvisibleWindow', (reaper.ImGui_GetContentRegionAvail(ctx)), CURRENT_WINDOW_HEIGHT - 116, nil, nil) then
 
-      reaper.ImGui_PushFont(ctx, comic_sans_smaller)
+      reaper.ImGui_PushFont(ctx, font_spacer)
       reaper.ImGui_NewLine(ctx)
       reaper.ImGui_NewLine(ctx)
       reaper.ImGui_NewLine(ctx)
       reaper.ImGui_PopFont(ctx)
-      reaper.ImGui_PushFont(ctx, comic_sans_bigger)
+      reaper.ImGui_PushFont(ctx, font_header)
       reaper.ImGui_SameLine(ctx);
-      reaper.ImGui_SetCursorPosX(ctx, 0);
+      reaper.ImGui_SetCursorPosX(ctx, 0); -- the child has no padding: its left edge, as the other headers
       
-      if reaper.ImGui_CollapsingHeader(ctx, 'Target Sound File Parameters', false) then
+      -- no third argument: p_visible = false means "do not display the header"
+      if reaper.ImGui_CollapsingHeader(ctx, 'Target Sound File Parameters') then
 
         if reaper.ImGui_IsItemHovered(ctx, reaper.ImGui_HoveredFlags_AllowWhenDisabled() |  reaper.ImGui_HoveredFlags_DelayNormal() | reaper.ImGui_HoveredFlags_NoSharedDelay())then
           reaper.ImGui_SetTooltip(ctx, magtooltips.TARGET_SF_PARAMS_HEADER)
@@ -1480,10 +1664,10 @@ function mainWindow()
 end
 
 
+-- The corpus .txt files stay: they are the segmentation cache.
 function onExit()
-  if #CORPUS_ITEMS > 0 then
-    magf.clearArtifacts(CORPUS_AFs)
-  end
+  cancelRun(true)
+  save_params()
 end
 
 

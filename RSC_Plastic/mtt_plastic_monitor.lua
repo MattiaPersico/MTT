@@ -24,15 +24,15 @@
 --   viola   : progetto nuovo, da importare al check-in
 
 local major_version = 1
-local minor_version = 5
+local minor_version = 8
 
 local script_dir = debug.getinfo(1, 'S').source:match('@(.*)[/\\]')
 local LIB = dofile(script_dir .. '/mtt_plastic_lib.lua')
 
 -- ---------------------------------------------------------------- ReaImGui --
 
-local imgui_ok = pcall(function()
-  dofile(reaper.GetResourcePath() .. '/Scripts/ReaTeam Extensions/API/imgui.lua')('0.10')
+local imgui_ok = reaper.APIExists('ImGui_GetBuiltinPath') and pcall(function()
+  dofile(reaper.ImGui_GetBuiltinPath() .. '/imgui.lua')('0.10')
 end)
 
 if not imgui_ok or not reaper.ImGui_CreateContext then
@@ -43,6 +43,26 @@ if not imgui_ok or not reaper.ImGui_CreateContext then
 end
 
 local ctx = reaper.ImGui_CreateContext('MTT Plastic Monitor')
+
+-- The shared MTT look (Lib/mtt_ui.lua, as FMOD Sync) for the menu and the
+-- tooltip: beside this script (ReaPack) or in Lib/ above it (repository).
+package.path = reaper.ImGui_GetBuiltinPath() .. '/?.lua;' .. package.path
+local ImGui = require 'imgui' '0.10'
+local UI
+do
+  local dir = script_dir .. '/'
+  for _ = 0, 3 do
+    for _, p in ipairs({ dir .. 'mtt_ui.lua', dir .. 'Lib/mtt_ui.lua' }) do
+      if not UI and reaper.file_exists(p) then UI = dofile(p) end
+    end
+    dir = dir .. '../'
+  end
+end
+if not UI then
+  reaper.ShowMessageBox('mtt_ui.lua is missing: reinstall RSC Plastic from ReaPack.', 'MTT Plastic Monitor', 0)
+  return
+end
+local ui = UI.new(ImGui, ctx)
 
 local has_js    = reaper.JS_Window_GetRect ~= nil
 local main_hwnd = reaper.GetMainHwnd()
@@ -370,11 +390,13 @@ local function loop()
     | reaper.ImGui_WindowFlags_NoDocking()
     | reaper.ImGui_WindowFlags_NoBackground()
 
+  ui.push()
   local visible = reaper.ImGui_Begin(ctx, 'MTT Plastic Dot', nil, flags)
   if visible then
     drawDot()
     reaper.ImGui_End(ctx)
   end
+  ui.pop()
 
   -- azioni eseguite FUORI dal frame ImGui (aprono dialoghi modali)
   if pending_action then
@@ -390,9 +412,11 @@ local function loop()
 
   if not want_quit then
     reaper.defer(loop)
-  else
-    LIB.setRT('state', '')
   end
 end
 
+-- However the monitor stops (Quit, the action run again, Terminate instances,
+-- an error), the published state goes: mtt_plastic_save's fast path must not
+-- trust a "checked out" that nothing refreshes any more.
+reaper.atexit(function() LIB.setRT('state', '') end)
 reaper.defer(loop)
