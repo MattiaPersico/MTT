@@ -483,7 +483,75 @@ end
 -- Flussi completi con message box: usati sia dagli script one-shot che dal
 -- menu del monitor. Caricando solo il monitor si ha accesso a tutto.
 
+local checkin_dialog_open = false
+
+local function promptCheckinComment(title, default, on_confirm)
+  local imgui_ok, ImGui
+  if reaper.APIExists('ImGui_GetBuiltinPath') then
+    local saved_path = package.path
+    package.path = reaper.ImGui_GetBuiltinPath() .. '/?.lua;' .. saved_path
+    imgui_ok, ImGui = pcall(function()
+      return require 'imgui' '0.10'
+    end)
+    package.path = saved_path
+  end
+  if not imgui_ok or type(ImGui) ~= 'table' or type(ImGui.CreateContext) ~= 'function' then
+    reaper.ShowMessageBox('ReaImGui 0.10 is required (ReaPack: ReaTeam Extensions).', title, 0)
+    return
+  end
+
+  local dir = debug.getinfo(1, 'S').source:match('@(.*[/\\])')
+  local UI
+  for _ = 0, 3 do
+    for _, path in ipairs({ dir .. 'mtt_ui.lua', dir .. 'Lib/mtt_ui.lua' }) do
+      if not UI and reaper.file_exists(path) then UI = dofile(path) end
+    end
+    if UI then break end
+    dir = dir .. '../'
+  end
+  if not UI then
+    reaper.ShowMessageBox('mtt_ui.lua is missing: reinstall RSC Plastic from ReaPack.', title, 0)
+    return
+  end
+
+  local ctx = ImGui.CreateContext(title)
+  local ui = UI.new(ImGui, ctx)
+  local comment = default
+  local editing = false
+  checkin_dialog_open = true
+
+  local function loop()
+    ui.push()
+    local visible, open = ImGui.Begin(ctx, title, true, ImGui.WindowFlags_AlwaysAutoResize)
+    local confirm, cancel
+    if visible then
+      -- EnterReturnsTrue would only copy the edited buffer back on Enter, not on a button click.
+      local enter = editing and (ImGui.IsKeyPressed(ctx, ImGui.Key_Enter, false)
+        or ImGui.IsKeyPressed(ctx, ImGui.Key_KeypadEnter, false))
+      local _, value = ImGui.InputText(ctx, 'Comment:', comment)
+      comment = value
+      editing = ImGui.IsItemActive(ctx)
+      confirm = ui.accent_button('Check In') or enter
+      ImGui.SameLine(ctx)
+      cancel = ImGui.Button(ctx, 'Cancel')
+      ImGui.End(ctx)
+    else
+      editing = false
+    end
+    ui.pop()
+
+    if open and not cancel and not confirm then
+      reaper.defer(loop)
+    else
+      checkin_dialog_open = false
+      if open and not cancel and confirm then on_confirm(comment) end
+    end
+  end
+  reaper.defer(loop)
+end
+
 function M.doCheckinFlow(proj_path)
+  if checkin_dialog_open then return end
   local title = 'MTT Plastic Check-in'
 
   if not proj_path or proj_path == '' then
@@ -508,26 +576,39 @@ function M.doCheckinFlow(proj_path)
     return
   end
 
-  local proj_name = reaper.GetProjectName(0, ''):gsub('%.[Rr][Pp][Pp]$', '')
+  local proj, path = reaper.EnumProjects(-1)
+  if not proj or path ~= proj_path then return end
+  local proj_name = reaper.GetProjectName(proj):gsub('%.[Rr][Pp][Pp]$', '')
   local template  = M.getSetting('comment_template', '$PROJECT Update')
   -- % nel nome farebbe fallire gsub ("invalid use of '%' in replacement string")
   local default   = template:gsub('%$PROJECT', (proj_name:gsub('%%', '%%%%')))
 
-  local ok, comment = reaper.GetUserInputs(title, 1, 'Comment:,extrawidth=250', default)
-  if not ok then return end
-  if M.trim(comment) == '' then comment = default end
+  promptCheckinComment(title, default, function(comment)
+    -- While the dialog is open, the original tab can be closed or saved under another name.
+    local idx = 0
+    while true do
+      local tab, tab_path = reaper.EnumProjects(idx)
+      if not tab or (tab == proj and tab_path ~= proj_path) then
+        reaper.ShowMessageBox('The original project is no longer open at the same path.', title, 0)
+        return
+      end
+      if tab == proj then break end
+      idx = idx + 1
+    end
 
-  reaper.Main_OnCommand(40026, 0) -- File: Save project
-  M.add(dir)
+    if M.trim(comment) == '' then comment = default end
+    reaper.Main_SaveProject(proj, false)
+    M.add(dir)
 
-  local success, err = M.checkin(dir, comment)
-  M.markDirty()
+    local success, err = M.checkin(dir, comment)
+    M.markDirty()
 
-  if success then
-    reaper.ShowMessageBox('Check-in completed. Lock released.', title, 0)
-  else
-    reaper.ShowMessageBox('Check-in FAILED:\n\n' .. tostring(err), title, 0)
-  end
+    if success then
+      reaper.ShowMessageBox('Check-in completed. Lock released.', title, 0)
+    else
+      reaper.ShowMessageBox('Check-in FAILED:\n\n' .. tostring(err), title, 0)
+    end
+  end)
 end
 
 function M.doCheckoutInteractive(proj_path)

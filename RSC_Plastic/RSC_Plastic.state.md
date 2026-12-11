@@ -1,19 +1,14 @@
 # RSC_Plastic — where we left off
 
-updated: 2026-12-03
-- Done (monitor 1.8, 2026-12-02): check-in failing with "The changed .../Audio Files/NEON 02.M copy 001-glued.wav is not on disk" (reported by the user with the `cm status` output). cm showed that file as "Moved locally ... NEON 02.M copy 001-glued.wav -> ../PM_VO_Loudspeakers/Audio Files/06-261130_1458-02 render 001.wav": it paired the deleted file with a new one in another project's folder, outside the check-in. The missing-file pass took the whole "<from> -> <to>" as one path, so its `cm remove` did nothing. Now it takes the path left of " -> ". The parsing was run in Lua on the user's lines (Moved locally, Removed, Checked-out, Added): each gives the right path.
-- Done earlier (monitor 1.7): the menu and tooltip of the monitor use the shared MTT look (Lib/mtt_ui.lua, as FMOD Sync, approved by the user on the Randomiser); ReaImGui is loaded from its builtin path. index.xml ships Lib/mtt_ui.lua with the package.
-- Done earlier the same day (1.6):
-  - Check-in comment on macOS/Linux: `$`, backtick and `\` are escaped before the comment goes between double quotes in the temporary `.sh`. Before, the shell expanded them ("Mix $5" was committed as "Mix "). Checked by writing the escaped comment into a real `.sh` and running it with `sh`: the text came out unchanged.
-  - Check-in with a `%` in the project name no longer stops with "invalid use of '%' in replacement string": the name is escaped before `gsub`. Checked in Lua with "Mix 100%".
-  - The monitor clears its published state in `reaper.atexit`, whatever stops it. Before, only the Quit menu cleared it, and `mtt_plastic_save`'s fast path could keep saving on a stale "checked out".
-  - `parseMaxChangeset` no longer reassigns its `for` variable (refused by Lua 5.5; REAPER runs 5.4).
-- Not done:
-  - No one-shot wrapper script for Release Lock (would need a new `index.xml` source entry); only the monitor menu has it.
-  - Not changed, reported in the audit: after "Close current project tab" (40860) the checkout and revert flows do not check that the tab really closed; messages are in Italian in `mtt_plastic_save.lua` and in English elsewhere.
-- Confirmed by the user on 2026-12-03: "passa" (the PM_ENV_EarthHouse check-in with 1.8).
+updated: 2026-12-11
+- Done:
+  - In 1.9, Save (Plastic) saves a private RPP locally without prompting for checkout or checking server history. Lock handling, saves outside a workspace, offline saves, and tracked-file checks are unchanged. Only an explicit Check-In adds and sends the project. Mock Lua checks covered repeated saves with and without the monitor, a file becoming tracked, and an external lock.
+  - Check-In from the monitor and the separate action now use the shared MTT theme. Confirmation uses the edited comment (or the configured default if blank) and the project that opened the dialog; closing or cancelling does not submit. Seven mocked dialog cases passed, including switching tabs before confirming, closing the original tab, and changing its path.
+  - Updated the README with the local-save workflow and the Check-In window’s ReaImGui dependency. Lua syntax and the dialog library’s API name and literal-argument checks passed. The monitor smoke runner could not start because its local API corpus was unavailable.
+- Not done: No implementation work remains for these two requests.
 - Waiting on:
-  - A REAPER look at the 1.7 menu: FMOD Sync colours and font, square corners; the dot as before.
-  - The user's test of the 1.6 changes in REAPER: a check-in with the comment `Mix $5` must show `Mix $5` in Plastic; stop the monitor by running its action again, then Save (Plastic) must ask cm again (no fast path).
-  - The user's test in REAPER of the direct checkout (fresh session, up-to-date project) and of the out-of-date case (must still go through the full flow).
-  - The user's test of Release Lock: `--keepchanges` on a directory path with `partial undocheckout` is taken from the cm docs, not run yet.
+  - In REAPER, save a new RPP twice inside a Plastic workspace: no Plastic prompt or server submission on Save. Compare the Check-In window with the monitor; cancel once, then explicitly submit an edited comment and check the first changeset in Plastic.
+  - The earlier visual check of the monitor menu (FMOD Sync colours and font, square corners, dot unchanged).
+  - A real check-in with `Mix $5` preserved in Plastic, and a Save after stopping the monitor that checks cm again instead of using stale state.
+  - The direct checkout test on a fresh, up-to-date session and the full checkout flow for an out-of-date session.
+  - The Release Lock test with `--keepchanges` on a directory using `partial undocheckout`.

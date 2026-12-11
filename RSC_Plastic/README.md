@@ -8,7 +8,7 @@ Integrazione Plastic SCM (Unity VCS) per REAPER. Riscrittura completa: cross-pla
 |---|---|
 | `mtt_plastic_lib.lua` | Libreria condivisa: contiene TUTTA la logica (comandi cm + flussi interattivi). **Non è un'azione**, non caricarla come script. |
 | `mtt_plastic_monitor.lua` | Monitor sempre attivo: solo un pallino colorato sopra la GUI. **Click sinistro = menu** con Check-Out, Check-In, Revert, Refresh, Impostazioni, Chiudi (voci abilitate in base allo stato). Trascinabile, posizione ricordata. Comandi `cm` in background: REAPER non si congela mai. Basta caricare questo per avere tutto. |
-| `mtt_plastic_save.lua` | "Save (Plastic)". Da mappare su **Cmd/Ctrl+S**. Controlla lo stato *prima* di salvare: propone update + checkout + lock quando serve. |
+| `mtt_plastic_save.lua` | "Save (Plastic)". Da mappare su **Cmd/Ctrl+S**. Un nuovo `.rpp` dentro il workspace si salva in locale, senza prompt Plastic, fino al primo **Check-In** esplicito. Per un file già controllato propone update + checkout + lock quando serve. |
 | `mtt_plastic_checkin.lua` | Wrapper opzionale: check-in con commento + rilascio lock. |
 | `mtt_plastic_checkout.lua` | Wrapper opzionale: update + checkout esclusivo (lock). |
 | `mtt_plastic_revert.lua` | Wrapper opzionale: revert alla versione server (con conferma). |
@@ -26,7 +26,7 @@ Gli script wrapper sono comodi solo per assegnare scorciatoie/toolbar dedicate: 
 ## Requisiti
 
 - **Plastic SCM / Unity VCS client** installato (`cm`). Path auto-rilevato: app standard mac, `C:\Program Files\PlasticSCM5\client` su Windows, altrimenti PATH. Path custom impostabile da `mtt_plastic_settings`.
-- **ReaImGui** (ReaPack → ReaTeam Extensions) solo per il monitor.
+- **ReaImGui 0.10** (ReaPack → ReaTeam Extensions) per il monitor e la finestra di **Check-In**, anche dall’azione separata. Entrambi usano `mtt_ui.lua`, incluso nel pacchetto ReaPack; per un’installazione manuale, copialo da `Lib/` accanto agli script.
 - **js_ReaScriptAPI** (ReaPack) *opzionale*: con l'estensione il pallino viene ancorato come offset dall'angolo alto-destra della finestra REAPER — trascinalo una volta accanto a "Monitoring FX" e resta incollato lì anche spostando/ridimensionando la finestra. Senza estensione: posizione assoluta salvata (fissa sullo schermo, non segue la finestra).
 - Account/server Plastic: **non** vanno configurati qui. Stanno in `client.conf` del client Plastic (configurato una volta con l'app Plastic/Gluon); `cm` li usa da solo.
 
@@ -35,6 +35,7 @@ Gli script wrapper sono comodi solo per assegnare scorciatoie/toolbar dedicate: 
 | Colore | Stato |
 |---|---|
 | grigio | progetto non salvato |
+| viola | progetto salvato nel workspace ma non ancora in source control: il primo Check-In lo invia al server |
 | rosso | fuori da un workspace Plastic |
 | blu | in repo ma NON aggiornato all'ultima versione |
 | verde | in repo, aggiornato, checkout disponibile |

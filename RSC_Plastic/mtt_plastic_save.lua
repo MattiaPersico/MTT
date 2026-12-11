@@ -2,7 +2,7 @@
 -- "Save (Plastic)" - da mappare su Cmd/Ctrl+S al posto del salvataggio standard.
 --
 -- Controlla lo stato Plastic PRIMA di scrivere su disco:
---   * fuori repo / già in checkout  -> salva e basta
+--   * fuori repo / privato / già in checkout -> salva e basta
 --   * lockato da altri              -> avvisa, chiede se salvare comunque
 --   * in repo, aggiornato, no lock  -> propone checkout+lock, poi salva
 --   * in repo, NON aggiornato       -> propone versione server + checkout
@@ -64,6 +64,12 @@ local function main()
       'finché il lock non viene rilasciato.\n\nSalvare comunque?',
       TITLE, 4) -- Yes / No
     if a == 6 then saveProject() end
+    return
+  end
+
+  -- Un RPP privato non ha una revisione da confrontare con il server.
+  if info.status:lower() == 'private' then
+    saveProject()
     return
   end
 
