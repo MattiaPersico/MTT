@@ -18,9 +18,24 @@
 -- 0.1: first release.
 -- 0.2: no "Use track settings" button, no "Same line".
 -- 0.3: "Seamless loop" render setting; sample rate only in Settings.
+-- 0.4.1: Tail does not untick while its seconds are typed (Delete/Backspace).
+-- 0.4.2: orange labels only for values that change the result, and their
+--        tooltip says which take/track and what it holds; version in Settings.
+-- 0.4.3: right-click an orange label: back to the track's (or project's) value.
+-- 0.4.4: Replace: a take named like FMOD's file of another (renamed) take
+--        takes that file over, so FMOD's events get the new sound; the old
+--        take shows Unlink?. "Same file name twice" names both tracks.
+-- 0.4.5: audit. FMOD's files are read only while the linked project is open
+--        there; a typed name/tail/level goes to the takes it was typed for;
+--        FMOD files that are not WAV are never overwritten; an import FMOD
+--        cannot move is still linked; Replace removes only copies with the
+--        take's own name; two takes with one file name are not rendered;
+--        the config is never replaced by a half-written file.
+-- 0.4.6: Numbering from 00 no longer shows Replace / Unlink? between takes
+--        of one track: each renumbered take shows Rename of its own file.
 
 local major_version = 0
-local minor_version = 4
+local minor_version = 6
 local VERSION = major_version .. '.' .. minor_version
 
 if not reaper.APIExists('ImGui_GetBuiltinPath') then
@@ -424,6 +439,7 @@ end
 local RECONNECT_EVERY = 3 -- seconds between attempts while FMOD Studio is not reachable
 
 local query_audio_files -- defined with refresh_fmod
+local fmod_has_linked_project -- defined with link_to_open_project
 local sync_rendered -- defined before render_rows
 local is_rendered -- defined with the status cell
 
@@ -635,9 +651,19 @@ end
 -- (S.wanted_keys, set by build_rows).
 query_audio_files = function()
   if not S.wanted_keys or link.status ~= 'online' then return end
+  local rpp = S.rpp
   link.request(js_audio_files(S.wanted_keys), function(v, err)
+    if S.rpp ~= rpp then return end -- another project tab since
     if err then S.fmod_err = err; return end
     S.fmod_err = nil
+    -- Only the linked project's files count: with another project open in
+    -- FMOD, its files would auto-link takes and write folders and linked
+    -- paths of that project into this config.
+    if not fmod_has_linked_project() or type(v) ~= 'table' then
+      S.audio_files, S.audio_total, S.audio_ch = nil, nil, nil
+      S.fmod_idx = assets_mod.index_fmod({})
+      return
+    end
     S.audio_files = v.paths or {}
     S.audio_total = v.n
     -- Channel count of each file (FMOD's AudioFile.channelCount; -1 = unknown).
@@ -686,11 +712,12 @@ local function link_to_open_project()
   config.set_user_fspro_path(name, S.fmod_open)
   save_cfg()
   load_folders()
+  refresh_fmod() -- its files count from now on (query_audio_files)
   -- Asked once, when the project is linked: see draw_legacy_question.
   if S.cfg.legacy == nil then S.legacy_open = true end
 end
 
-local function fmod_has_linked_project()
+fmod_has_linked_project = function()
   return S.fmod_open ~= nil and config.basename(S.fmod_open) == fspro_name()
 end
 
@@ -729,11 +756,11 @@ local function build_rows()
   -- The FMOD file each take was last linked to. A take whose new name is
   -- another take's file (numbers shifted by Settings > Numbering, a take
   -- renumbered) is not linked to it: that file is the other take's.
-  local claimed = {}
+  local claimed, claimed_asset = {}, {}
   for _, a in ipairs(S.assets) do
     for _, b in ipairs(a.blocks) do
       local t = S.cfg.takes[b.key]
-      if t and type(t.linked) == 'string' then claimed[t.linked:lower()] = b.key end
+      if t and type(t.linked) == 'string' then claimed[t.linked:lower()], claimed_asset[t.linked:lower()] = b.key, a end
     end
   end
   for ai, a in ipairs(S.assets) do
@@ -772,8 +799,36 @@ local function build_rows()
       -- rename or a new folder here shows as a mismatch with it (fixed in FMOD by the row's button).
       local linked = tcfg and tcfg.linked
       local owner = row.st.kind == 'linked' and claimed[row.st.path:lower()]
-      if owner and owner ~= b.key then row.st = { kind = 'new' } end
-      if row.st.kind == 'linked' then
+      if owner and owner ~= b.key then
+        -- FMOD's file with this take's exact name and folder is another
+        -- take's: this one can take it over (Replace), so that FMOD's events
+        -- keep that file and get this take's sound. A copy of this take that
+        -- an earlier render imported but could not move there (the path was
+        -- taken) is remembered as the stray, to remove when replacing. Only
+        -- a copy with this take's own name: a file it was linked to under
+        -- another name is another sound, never removed from here.
+        -- A take of the same track that still has a file of its own in FMOD
+        -- under another name was renumbered here (Settings > Numbering from
+        -- 00: Door_02 -> Door_01 while Door_01 -> Door_00): Rename of its own
+        -- file, never Replace of the other take's. Replace is for a take of
+        -- another track (the old track renamed, the new one named like it).
+        local stray, own_file
+        if linked and linked:lower() ~= row.st.path:lower() and S.audio_files then
+          local ldir, lbase = assets_mod.split_asset_path(linked)
+          if S.fmod_idx.by_dir[ldir] and S.fmod_idx.by_dir[ldir][lbase:lower()] == linked then
+            if lbase:lower() == name:lower() then stray = linked
+            elseif claimed_asset[row.st.path:lower()] == a then own_file = true end
+          end
+        end
+        if own_file then
+          row.st = { kind = 'new' } -- settled below as Rename / Move from its own file
+        else
+          row.st = { kind = 'replace', path = row.st.path, owner = owner, stray = stray }
+        end
+      end
+      if row.st.kind == 'replace' then
+        -- Settled after every row is built (needs the other take's row).
+      elseif row.st.kind == 'linked' then
         if linked ~= row.st.path then take_cfg(b.key).linked = row.st.path; dirty = true end
       elseif linked and S.audio_files then
         local ldir, lbase = assets_mod.split_asset_path(linked)
@@ -792,6 +847,27 @@ local function build_rows()
     end
   end
   for _, r in ipairs(rows) do r.dup = names[r.name:lower()] > 1 end
+  S.names_now = names -- every take's file name (lowercase -> count)
+  -- Replace is offered only when the take holding the file has moved away
+  -- from it here (renamed, other folder): that take then shows Rename / Move,
+  -- and its popup offers to give the file to this one. A take still named
+  -- like the file is a real double name: plain New, as before.
+  local replacing = {}
+  for _, r in ipairs(rows) do
+    if r.st.kind == 'replace' then
+      local o = by_key[r.st.owner]
+      local odir, obase = assets_mod.split_asset_path(r.st.path)
+      if o and o.name:lower() == obase:lower() and (o.folder or '') == odir then
+        r.st = { kind = 'new' }
+      else
+        r.st.owner_row = o
+        replacing[r.st.path:lower()] = r
+      end
+    end
+  end
+  for _, r in ipairs(rows) do
+    if r.st.kind == 'renamed' then r.st.wanted_by = replacing[r.st.path:lower()] end
+  end
   S.similar_n = similar_n
   if dirty then save_cfg() end
   -- The names to ask FMOD about: each take's, its "<track>_<NN>" and the base
@@ -816,7 +892,7 @@ local function build_rows()
   return rows, by_key
 end
 
-local STATUS_RANK = { linked = 1, renamed = 2, new = 3, found = 4, similar = 5, ambiguous = 6, none = 7 }
+local STATUS_RANK = { linked = 1, replace = 2, renamed = 2, new = 3, found = 4, similar = 5, ambiguous = 6, none = 7 }
 
 local function sort_rows(rows)
   local sort = S.sort
@@ -947,6 +1023,7 @@ end
 -- same extension), and the files already rendered here. Outcome in S.render_report.
 local function rename_in_fmod(list)
   local lines, pending = {}, #list
+  local rpp = S.rpp -- answers that come after a switch to another project tab are dropped
   local dir = render.output_dir(S.cfg.render_dir, config.dirname(S.rpp))
   local new_folders = {} -- folders made in the picker that a Move puts a file into
   local function done()
@@ -1006,6 +1083,7 @@ local function rename_in_fmod(list)
       .. ' f.setAssetPath(nu); return f.getAssetPath();'
     local key, old_base, name, old_path = r.key, r.st.old, r.name, r.st.path
     link.request(body, function(res, err)
+      if S.rpp ~= rpp then return end
       local v = type(res) == 'table' and res.p or res
       if not err and type(v) == 'string' and v:lower() ~= new:lower() then
         err = 'FMOD left it at ' .. v .. ': a file is already at ' .. new .. ', or one under source control. Free that path and try again.'
@@ -1044,13 +1122,67 @@ local function rename_in_fmod(list)
           end
         end
         save_cfg()
-        -- The render already on disk follows the name.
+        -- The render already on disk follows the name, unless another take
+        -- is now named like the old file (Replace): that render is its own.
         local from, to = dir .. render.SEP .. old_base .. '.wav', dir .. render.SEP .. name .. '.wav'
-        if reaper.file_exists(from) and not reaper.file_exists(to) then os.rename(from, to) end
+        if reaper.file_exists(from) and not reaper.file_exists(to)
+          and not (S.names_now and S.names_now[old_base:lower()]) then os.rename(from, to) end
       end
       done()
     end)
   end
+end
+
+-- Gives these takes the FMOD files that other takes were linked to (status
+-- Replace): each take is linked to its file, the take that had it is
+-- unlinked (it becomes a new take under its own name). FMOD's file is not
+-- touched here: the next render of the take overwrites it, so every event
+-- using it keeps it and plays the new sound. With remove_strays, the copies
+-- of these takes that an earlier render imported into FMOD but could not
+-- move to their place (left in another folder, used by no event) are deleted
+-- from FMOD. Outcome in S.render_report.
+local function replace_in_fmod(list, remove_strays)
+  local strays = {}
+  for _, r in ipairs(list) do
+    local path = r.st.path
+    for k, t in pairs(S.cfg.takes) do
+      if k ~= r.key and type(t.linked) == 'string' and t.linked:lower() == path:lower() then
+        t.linked = nil
+        prune_take(k)
+      end
+    end
+    take_cfg(r.key).linked = path
+    if remove_strays and r.st.stray then strays[#strays + 1] = r.st.stray end
+  end
+  save_cfg()
+  if #strays == 0 or link.status ~= 'online' or not fmod_has_linked_project() then
+    S.render_report = { col = COL_OK, text = #list .. (#list == 1 and ' take replaces' or ' takes replace')
+      .. " FMOD's file: Render to send the new sound." }
+    refresh_fmod()
+    return
+  end
+  -- Only a file used by no event is deleted; studio.project.deleteObject is
+  -- checked before use.
+  local body = 'var want = ' .. json.encode(strays) .. '; var out = [];'
+    .. ' if (typeof studio.project.deleteObject !== "function") { throw "this FMOD Studio cannot delete files from a script"; }'
+    .. ' var a = studio.project.model.AudioFile.findInstances();'
+    .. ' for (var w = 0; w < want.length; w++) { for (var i = 0; i < a.length; i++) {'
+    .. ' if (a[i].getAssetPath() === want[w]) {'
+    .. ' if (a[i].sounds && a[i].sounds.length > 0) { out.push("kept (used by an event): " + want[w]); }'
+    .. ' else { studio.project.deleteObject(a[i]); out.push("removed: " + want[w]); } break; } } }'
+    .. ' return out.join("\\n");'
+  link.request(body, function(res, err)
+    local kept = type(res) == 'string' and res:find('kept') ~= nil
+    if err then
+      S.render_report = { col = COL_WARN, text = 'Replaced. The copies imported earlier are still in FMOD ('
+        .. table.concat(strays, ', ') .. '): ' .. tostring(err) .. '. Delete them in FMOD\'s Assets browser.' }
+    else
+      S.render_report = { col = kept and COL_WARN or COL_OK, text = #list .. (#list == 1 and ' take replaces' or ' takes replace')
+        .. " FMOD's file: Render to send the new sound."
+        .. (kept and ('\n' .. res) or ('\nRemoved from FMOD: ' .. #strays .. ' copies imported earlier.')) }
+    end
+    refresh_fmod()
+  end)
 end
 
 -- Copies a file (binary). Returns true, or false and why.
@@ -1119,7 +1251,9 @@ sync_rendered = function(done, lines)
     return
   end
   local pending, new_folders = 0, {}
+  local rpp = S.rpp -- answers that come after a switch to another project tab are dropped
   local function finish()
+    if S.rpp ~= rpp then return end
     pending = pending - 1
     if pending > 0 then return end
     save_cfg()
@@ -1146,6 +1280,7 @@ sync_rendered = function(done, lines)
       jobs[#jobs + 1] = d
     else
       lines[#lines + 1] = 'rendered, not synced (' .. (kind == 'renamed' and 'Rename / Move first'
+        or kind == 'replace' and 'Replace first'
         or kind == 'found' and 'Adopt first' or kind == 'similar' and 'answer Similar? first' or 'choose its folder') .. '): ' .. r.name
     end
   end
@@ -1160,10 +1295,16 @@ sync_rendered = function(done, lines)
         .. ' if (!f) { throw "not in FMOD any more: " + p; }'
         .. ' return f.getAbsoluteAssetPath();'
       link.request(body, function(v, err)
+        if S.rpp ~= rpp then return end
         if err then
           lines[#lines + 1] = 'not synced: ' .. r.name .. ': ' .. err
         elseif type(v) ~= 'string' then
           lines[#lines + 1] = 'not synced: ' .. r.name .. ': FMOD gave no file path'
+        elseif not v:lower():match('%.wav$') then
+          -- The render is a WAV: written into an .ogg/.aif/.flac it would be
+          -- a broken file under FMOD's name.
+          lines[#lines + 1] = 'not synced: ' .. r.name .. ': FMOD\'s file is not a WAV (' .. v
+            .. '), it is not overwritten. Replace it in FMOD, or rename this take.'
         else
           local ok, why = copy_file(path, v)
           if ok then
@@ -1189,8 +1330,9 @@ sync_rendered = function(done, lines)
         -- Another file of FMOD's already there: not moved (FMOD would fail).
         .. ' var all = studio.project.model.AudioFile.findInstances();'
         .. ' for (var i = 0; i < all.length; i++) { if (all[i] !== a && all[i].getAssetPath().toLowerCase() === t.toLowerCase()) { return a.getAssetPath(); } }'
-        .. ' a.setAssetPath(t); return a.getAssetPath();'
+        .. ' try { a.setAssetPath(t); } catch (e) {} return a.getAssetPath();'
       link.request(body, function(res, err)
+        if S.rpp ~= rpp then return end
         local v = type(res) == 'table' and res.p or res
         if err then
           lines[#lines + 1] = 'not imported: ' .. r.name .. ': ' .. err
@@ -1217,17 +1359,31 @@ end
 
 -- Renders these takes, then syncs them (sync_rendered); the outcome goes to S.render_report.
 local function render_rows(list)
-  local jobs, seen, lines = {}, {}, {}
+  local jobs, lines = {}, {}
+  -- Two takes with one file name: neither is rendered. Which one is the file
+  -- cannot be told, and the wrong one would overwrite FMOD's sound.
+  local same = {}
+  for _, r in ipairs(list) do
+    if not r.asset.muted and r.folder ~= nil and r.name ~= '' then
+      local k = r.name:lower()
+      same[k] = same[k] or {}
+      table.insert(same[k], r)
+    end
+  end
   for _, r in ipairs(list) do
     local k = r.name:lower()
     if r.asset.muted or r.folder == nil then
       -- Muted tracks and takes with no FMOD folder are never rendered.
     elseif r.name == '' then
       lines[#lines + 1] = 'no file name: ' .. r.asset.name .. ' take ' .. r.index
-    elseif seen[k] then
-      lines[#lines + 1] = 'same file name twice, rendered once: ' .. r.name
+    elseif #same[k] > 1 then
+      if same[k][1] == r then
+        local who = {}
+        for _, x in ipairs(same[k]) do who[#who + 1] = x.asset.name .. ' take ' .. x.index end
+        lines[#lines + 1] = 'same file name twice, not rendered: ' .. r.name .. ' (' .. table.concat(who, ', ')
+          .. '). Rename one of them, or mute its track.'
+      end
     else
-      seen[k] = true
       jobs[#jobs + 1] = { asset = r.asset, name = r.name, block = r.block, settings = r.settings, key = r.key, row = r }
     end
   end
@@ -1239,7 +1395,7 @@ local function render_rows(list)
       take_cfg(res.job.key).rendered = os.time()
       done[#done + 1] = { row = res.job.row, path = res.path }
       if res.cue_err then lines[#lines + 1] = 'take markers not written: ' .. res.cue_err end
-      if res.loop_err then lines[#lines + 1] = 'seamless loop not applied: ' .. res.loop_err end
+
     else
       lines[#lines + 1] = res.err
     end
@@ -1632,14 +1788,57 @@ local function draw_status_cell(r, rows)
       tip('Not in FMOD, and no render of it in the render folder: Render makes it and imports it into '
         .. folder_label(r.folder) .. '.')
     end
+  elseif st.kind == 'replace' then
+    local pid = 'replace_ask##' .. r.key
+    ImGui.PushStyleColor(ctx, ImGui.Col_Text, COL_ACCENT)
+    if cell_button('Replace') then ImGui.OpenPopup(ctx, pid) end
+    ImGui.PopStyleColor(ctx)
+    local o = st.owner_row
+    tip('FMOD has ' .. st.path .. ', linked to ' .. (o and (o.asset.name .. ' take ' .. o.index .. ' (now ' .. o.name .. ')') or 'another take')
+      .. '.\nReplace: this take takes that file over; its render overwrites it and the events keep it.')
+    if ImGui.BeginPopup(ctx, pid) then
+      local list = {}
+      if S.sel[r.key] then
+        for _, x in ipairs(selected_rows()) do if x.st.kind == 'replace' then list[#list + 1] = x end end
+      else
+        list = { r }
+      end
+      local strays = 0
+      for _, x in ipairs(list) do if x.st.stray then strays = strays + 1 end end
+      local more = #list > 1 and (' (and ' .. (#list - 1) .. ' more selected)') or ''
+      ImGui.Text(ctx, 'Replace ' .. r.name .. ' in FMOD with this take' .. more .. '?')
+      ImGui.TextDisabled(ctx, 'FMOD keeps the file, so every event using it keeps it: the next Render overwrites it with this sound.')
+      ImGui.TextDisabled(ctx, 'It was linked to ' .. (o and (o.asset.name .. ' take ' .. o.index) or 'another take')
+        .. ': that take is unlinked from it and stays here as a new take.')
+      if strays > 0 then
+        if S.replace_strays == nil then S.replace_strays = true end
+        local rv
+        rv, S.replace_strays = ImGui.Checkbox(ctx, 'Remove from FMOD the ' .. (strays == 1 and 'copy' or (strays .. ' copies'))
+          .. ' of this take imported earlier', S.replace_strays)
+        tip('An earlier render imported ' .. (strays == 1 and 'it' or 'them') .. ' but could not put '
+          .. (strays == 1 and 'it' or 'them') .. ' in place (the name was taken), e.g. ' .. (r.st.stray or list[1].st.stray or '')
+          .. '.\nOnly removed when no event uses ' .. (strays == 1 and 'it' or 'them') .. '.')
+      end
+      ImGui.Spacing(ctx)
+      if ImGui.Button(ctx, 'Replace in FMOD') then
+        replace_in_fmod(list, strays > 0 and S.replace_strays)
+        ImGui.CloseCurrentPopup(ctx)
+      end
+      ImGui.SameLine(ctx)
+      if ImGui.Button(ctx, 'Cancel') then ImGui.CloseCurrentPopup(ctx) end
+      ImGui.EndPopup(ctx)
+    end
   elseif st.kind == 'renamed' then
     local label = (st.moved and st.renamed) and 'Move+Rename' or (st.moved and 'Move' or 'Rename')
+    -- Another take now has this file's name: most likely it replaces this
+    -- one, so the cell says Unlink (the popup still offers the rename).
+    local cell_label = st.wanted_by and 'Unlink?' or label
     -- Asked first: the file FMOD has may be another sound that only had this
     -- take's old name (a take renumbered or renamed to a new line), and a
     -- Rename would take that file away from it.
     local pid = 'rename_ask##' .. r.key
-    if cell_button(label) then ImGui.OpenPopup(ctx, pid) end
-    tip((st.moved and 'Moved' or 'Renamed') .. ' here: FMOD still has ' .. st.path .. '\n' .. label
+    if cell_button(cell_label) then ImGui.OpenPopup(ctx, pid) end
+    tip((st.wanted_by and (st.wanted_by.asset.name .. ' take ' .. st.wanted_by.index .. ' now has the name of this take\'s file in FMOD: Unlink gives that file to it.\n') or '') .. (st.moved and 'Moved' or 'Renamed') .. ' here: FMOD still has ' .. st.path .. '\n' .. label
       .. ' changes that file in FMOD to ' .. folder_label(r.folder) .. '/' .. r.name
       .. (st.renamed and ' (and renames the file already rendered here)' or '')
       .. '; or keep that file and make this take a new one. On a selected row, every selected one.')
@@ -1653,8 +1852,27 @@ local function draw_status_cell(r, rows)
       end
       local more = #list > 1 and (' (and ' .. (#list - 1) .. ' more selected)') or ''
       ImGui.Text(ctx, 'FMOD has ' .. st.old .. ', last linked to this take' .. more .. '.')
+      local w = st.wanted_by
+      if w then
+        ImGui.TextColored(ctx, COL_ACCENT, w.asset.name .. ' take ' .. w.index .. ' now has this name: it can replace this file.')
+      end
       ImGui.TextDisabled(ctx, 'Is it this take, renamed here, or another sound that keeps its name?')
       ImGui.Spacing(ctx)
+      if w then
+        -- The takes of the list whose file another take now has the name of.
+        local give = {}
+        for _, x in ipairs(list) do if x.st.wanted_by then give[#give + 1] = x.st.wanted_by end end
+        if ImGui.Button(ctx, 'Unlink, ' .. (#give == 1 and 'the new take replaces it' or ('the ' .. #give .. ' new takes replace them'))) then
+          local strays = false
+          for _, g in ipairs(give) do if g.st.stray then strays = true end end
+          replace_in_fmod(give, strays)
+          ImGui.CloseCurrentPopup(ctx)
+        end
+        tip('FMOD keeps the file and its events; ' .. w.name .. ' (' .. w.asset.name .. ') is linked to it'
+          .. ' and its next render overwrites it. This take is unlinked: a new take under its own name.'
+          .. '\nCopies of the new takes imported earlier and used by no event are removed from FMOD.')
+        ImGui.SameLine(ctx)
+      end
       if ImGui.Button(ctx, label .. ' it in FMOD') then
         rename_in_fmod(list)
         ImGui.CloseCurrentPopup(ctx)
@@ -1876,12 +2094,19 @@ local panel_scope = 'take'
 -- A take's or track's value: false stands for "off / auto / project's" (nil in
 -- the settings), so that it can win over a value that is on above it. A
 -- track's value equal to the project's default is not kept (it follows it).
-local function set_render(rows, k, v)
-  if panel_scope == 'take' then
+local function set_render(rows, k, v, scope)
+  if (scope or panel_scope) == 'take' then
     for _, r in ipairs(rows) do
       local t = take_cfg(r.key)
       t.render = t.render or obj()
-      if v == nil then t.render[k] = false else t.render[k] = v end
+      local ac = S.cfg.assets[r.asset.guid]
+      local above = render.resolve(ac and ac.render, nil, nil, S.cfg.render_defaults)[k]
+      local same = encode(v) == encode(above) or (k == 'tail' and (v or 0) == (above or 0))
+      -- Equal to its track's: no value of its own (it follows the track again).
+      if same then t.render[k] = nil
+      elseif v == nil then t.render[k] = false else t.render[k] = v end
+      if next(t.render) == nil then t.render = nil end
+      prune_take(r.key)
     end
   else
     local d = render.project_defaults(S.cfg.render_defaults)[k]
@@ -1936,12 +2161,10 @@ local function tail_suggestion(rows)
 end
 
 local PANEL_LABEL_W = 120
--- Seamless loop: default crossfade (ms) and help, panel and Settings. In V:
--- the main chunk is at Lua's 200 locals.
-V.LOOP_XFADE_MS = 30
-V.LOOP_HELP = 'For files that loop. Renders with 2nd pass (the end\'s FX tails\n'
-  .. 'wrap into the start), then smooths the jump left between the last and the\n'
-  .. 'first sample (' .. V.LOOP_XFADE_MS .. ' ms each side, same length). Off: one pass, no fix.'
+-- Keep the existing numeric on-value so old and new takes compare equal in the panel.
+V.LOOP_ON = 30
+V.LOOP_HELP = 'Renders with 2nd pass, then checks the join between the last and first samples.\n'
+  .. 'Repairs a detected click within a ' .. render.DECLICK_WINDOW_MS .. ' ms window. No extra tail or change in length.'
 local SRATES = { 44100, 48000, 88200, 96000 }
 local CHANNELS = { 1, 2, 4, 6, 8 }
 
@@ -1949,25 +2172,64 @@ local CHANNELS = { 1, 2, 4, 6, 8 }
 -- that setting (over its track's); used by the next panel_label / field.
 local label_hl
 local function own_note()
-  return panel_scope == 'take' and '\nOrange: some selected takes have their own value, over their track\'s.'
-    or '\nOrange: some of these tracks have their own value, over the project\'s default (Settings).'
+  return (panel_scope == 'take' and '\nOrange: some selected takes have their own value, over their track\'s.'
+    or '\nOrange: some of these tracks have their own value, over the project\'s default (Settings).')
+    .. (V.hl_why or '')
 end
+-- Orange only when the own value changes the result: a take's (or track's)
+-- override equal to what it would get anyway (e.g. Tail ticked and unticked,
+-- left as "off" over an off track) is not an override.
 local function own_hl(sel, k)
   for _, r in ipairs(sel) do
-    local o
+    local tc = S.cfg.takes[r.key]
+    local ac = S.cfg.assets[r.asset.guid]
+    local to, ao = tc and tc.render, ac and ac.render
+    local mine, above
     if panel_scope == 'take' then
-      o = S.cfg.takes[r.key] and S.cfg.takes[r.key].render
-    else
-      o = S.cfg.assets[r.asset.guid] and S.cfg.assets[r.asset.guid].render
+      if to and to[k] ~= nil then
+        mine = render.resolve(ao, nil, to, S.cfg.render_defaults)[k]
+        above = render.resolve(ao, nil, nil, S.cfg.render_defaults)[k]
+      end
+    elseif ao and ao[k] ~= nil then
+      mine = render.resolve(ao, nil, nil, S.cfg.render_defaults)[k]
+      above = render.project_defaults(S.cfg.render_defaults)[k]
     end
-    if o and o[k] ~= nil then return COL_ACCENT end
+    if (panel_scope == 'take' and to and to[k] ~= nil or panel_scope ~= 'take' and ao and ao[k] ~= nil)
+      and encode(k == 'tail' and (mine or 0) or mine) ~= encode(k == 'tail' and (above or 0) or above) then
+      local function show(v) return v == nil and 'off/auto' or tostring(v) end
+      V.hl_why = (panel_scope == 'take'
+        and string.format('\n%s: %s (its track: %s).', r.name or r.key, show(mine), show(above))
+        or string.format('\n%s: %s (project default: %s).', r.asset.name or '?', show(mine), show(above)))
+        .. (panel_scope == 'take' and '\nRight-click: these takes follow their track again.'
+          or '\nRight-click: these tracks follow the project\'s default again.')
+      V.hl_key, V.hl_sel = k, sel
+      return COL_ACCENT
+    end
   end
+  V.hl_why = nil
   return nil
 end
 local function draw_label(text)
   local hl = label_hl
   label_hl = nil
   if hl then ImGui.TextColored(ctx, hl, text) else ImGui.TextDisabled(ctx, text) end
+  -- Right-click on an orange label: drop the own values of that setting.
+  if hl and V.hl_key and ImGui.IsItemClicked(ctx, ImGui.MouseButton_Right) then
+    local k = V.hl_key
+    for _, r in ipairs(V.hl_sel or {}) do
+      local o
+      if panel_scope == 'take' then
+        local t = S.cfg.takes[r.key]
+        o = t and t.render
+        if o then o[k] = nil; if next(o) == nil then t.render = nil end; prune_take(r.key) end
+      else
+        local a = S.cfg.assets[r.asset.guid]
+        o = a and a.render
+        if o then o[k] = nil; if next(o) == nil then a.render = nil end end
+      end
+    end
+    save_cfg()
+  end
   return hl ~= nil
 end
 
@@ -1996,6 +2258,23 @@ local function field(text, short, help, w)
   local hl = draw_label(short)
   tip(text .. (help and ('\n' .. help) or '') .. (hl and own_note() or ''))
   ImGui.SameLine(ctx)
+end
+
+-- The takes a typed field edits: the ones selected when it was clicked into
+-- (call right after the field). ImGui hands a field its last text when it is
+-- let go, possibly on the frame where a click on another row has already
+-- changed the selection: that text must not go to the takes clicked.
+-- Returns those takes and the panel scope they were edited in.
+V.edit_rows = {}
+function V.edit_target(id, sel)
+  local t = V.edit_rows[id]
+  if ImGui.IsItemActive(ctx) then
+    if not t then t = { sel, panel_scope }; V.edit_rows[id] = t end
+  else
+    V.edit_rows[id] = nil
+  end
+  if t then return t[1], t[2] end
+  return sel, panel_scope
 end
 
 local function mixed_note(mixed)
@@ -2211,7 +2490,8 @@ local function draw_selection_panel(sel, side, mini)
   local _, nv = ImGui.InputTextWithHint(ctx, '##name', tmixed and 'mixed: type to set all' or '', S.panel_name)
   S.panel_name = nv
   S.panel_name_active = ImGui.IsItemActive(ctx)
-  if ImGui.IsItemDeactivatedAfterEdit(ctx) then set_name(sel, S.panel_name); S.panel_name_active = false end
+  local name_rows = (V.edit_target('name', sel))
+  if ImGui.IsItemDeactivatedAfterEdit(ctx) then set_name(name_rows, S.panel_name); S.panel_name_active = false end
   tip(wildcard_help() .. '\nEmpty: the project\'s name.')
   ImGui.SameLine(ctx)
   if ImGui.Button(ctx, default_label) then
@@ -2270,6 +2550,11 @@ local function draw_selection_panel(sel, side, mini)
   -- own. It never turns on by itself.
   local tail, tmx = common(sel, 'tail')
   local tail_on = (tail or 0) > 0
+  -- While the seconds are being typed the field stays on: emptying it (Delete,
+  -- Backspace) reads 0, which must not untick Tail mid-edit. A 0 left when the
+  -- field is let go turns Tail off.
+  local tail_typing = S.tail_edit ~= nil
+  if tail_typing then tail_on = true end
   local sugg, sugg_tip = tail_suggestion(sel)
   label_hl = own_hl(sel, 'tail')
   field('Tail', 'Tail', 'Seconds added after the end of the take.',
@@ -2286,15 +2571,23 @@ local function draw_selection_panel(sel, side, mini)
     else
       set_render(sel, 'tail', 0)
     end
+    S.tail_edit = nil
   end
   ImGui.SameLine(ctx)
   ImGui.BeginDisabled(ctx, not tail_on)
   ImGui.SetNextItemWidth(ctx, mini and 44 or 122)
-  local c1, tv = ImGui.InputDouble(ctx, mini and '##tail' or 's##tail', tail_on and tail or (sugg or 0),
+  local c1, tv = ImGui.InputDouble(ctx, mini and '##tail' or 's##tail',
+    tail_typing and S.tail_edit or (tail_on and tail or (sugg or 0)),
     mini and 0 or 0.1, mini and 0 or 0.5, '%.2f')
+  local tail_active = ImGui.IsItemActive(ctx)
+  local tail_rows, tail_scope = V.edit_target('tail', sel)
   tip(sugg_tip)
   if mini then ImGui.SameLine(ctx); ImGui.AlignTextToFramePadding(ctx); ImGui.TextDisabled(ctx, 's') end
-  if c1 and tail_on then set_render(sel, 'tail', math.max(0, tv)) end
+  if c1 and tail_on then
+    tv = math.max(0, tv)
+    if tv > 0 then set_render(tail_rows, 'tail', tv, tail_scope); S.tail_edit = nil else S.tail_edit = 0 end
+  end
+  if S.tail_edit and not tail_active and not c1 then set_render(tail_rows, 'tail', 0, tail_scope); S.tail_edit = nil end
   ImGui.EndDisabled(ctx)
   mixed_note(tmx)
 
@@ -2305,7 +2598,7 @@ local function draw_selection_panel(sel, side, mini)
   field('Loop', 'Loop', V.LOOP_HELP, ImGui.GetFrameHeight(ctx))
   local c2, lpv = ImGui.Checkbox(ctx, '##loop', lp ~= nil)
   tip(V.LOOP_HELP)
-  if c2 then set_render(sel, 'loop', lpv and V.LOOP_XFADE_MS or nil) end
+  if c2 then set_render(sel, 'loop', lpv and V.LOOP_ON or nil) end
   mixed_note(lpmixed)
 
 
@@ -2322,8 +2615,9 @@ local function draw_selection_panel(sel, side, mini)
     ImGui.SetNextItemWidth(ctx, mini and 44 or 122)
     local c2, nv = ImGui.InputDouble(ctx, (mini and '##v' or unit .. '##') .. key, v or default,
       mini and 0 or 0.5, mini and 0 or 1, '%.1f')
+    local level_rows, level_scope = V.edit_target(key, sel)
     if mini then ImGui.SameLine(ctx); ImGui.AlignTextToFramePadding(ctx); ImGui.TextDisabled(ctx, unit) end
-    if c2 then set_render(sel, key, math.min(hi, math.max(lo, nv))) end
+    if c2 then set_render(level_rows, key, math.min(hi, math.max(lo, nv)), level_scope) end
     ImGui.EndDisabled(ctx)
     mixed_note(mixed)
   end
@@ -2636,19 +2930,57 @@ local function selected_tops()
   return set
 end
 
+local function mini_status_y(min_y, h)
+  local _, win_h = ImGui.GetWindowSize(ctx)
+  return math.max(win_h - h, min_y)
+end
+
+local function mini_status_width(text, h)
+  return ImGui.CalcTextSize(ctx, text) + 2 * (ITEM_SPACING_X + h)
+end
+
 -- Mini: FMOD Studio's state in full (its colour tells it), then the gear, at the
 -- bottom right of the current child, never above min_y (the last line drawn).
 local function draw_mini_status(min_y)
   local h = ImGui.GetFrameHeight(ctx)
-  local _, win_h = ImGui.GetWindowSize(ctx)
-  ImGui.SetCursorPosY(ctx, math.max(win_h - h, min_y))
+  ImGui.SetCursorPosY(ctx, mini_status_y(min_y, h))
   local col, stext, shelp = footer_status()
-  align_right(ImGui.CalcTextSize(ctx, stext) + 2 * (ITEM_SPACING_X + h))
+  align_right(mini_status_width(stext, h))
   ImGui.AlignTextToFramePadding(ctx)
   ImGui.TextColored(ctx, col, stext)
   tip(shelp)
   ImGui.SameLine(ctx)
   draw_gear()
+end
+
+local function draw_mini_report(render_help, render_y, h, wide)
+  local report = S.render_report
+  if not report then tip(render_help); return end
+
+  local button_right = ImGui.GetItemRectMax(ctx)
+  local room = ImGui.GetCursorScreenPos(ctx) + ImGui.GetContentRegionAvail(ctx) - button_right - ITEM_SPACING_X
+  -- Only reserve horizontal space if the status shares (or overlaps) this row.
+  if not wide or mini_status_y(render_y, h) < render_y + h then
+    local _, stext = footer_status()
+    room = room - mini_status_width(stext, h) - ITEM_SPACING_X
+  end
+
+  local first = report.text:match('^[^\n]*')
+  if ImGui.CalcTextSize(ctx, first) > room then
+    if ImGui.CalcTextSize(ctx, '…') > room then
+      tip(render_help .. '\n\n' .. report.text)
+      return
+    end
+    while ImGui.CalcTextSize(ctx, first .. '…') > room do
+      first = first:gsub('[\0-\127\192-\255][\128-\191]*$', '') -- one UTF-8 character
+    end
+    first = first .. '…'
+  end
+  tip(render_help)
+  ImGui.SameLine(ctx)
+  ImGui.AlignTextToFramePadding(ctx)
+  ImGui.TextColored(ctx, report.col, first)
+  tip(report.text)
 end
 
 local function draw_mini()
@@ -2782,33 +3114,15 @@ local function draw_mini()
       ImGui.BeginDisabled(ctx, #list == 0)
       if accent_button(rlabel) then request_render(list) end
       ImGui.EndDisabled(ctx)
-      tip((#clicked > 0 and 'Renders the takes clicked' or 'Renders every take of the selected tracks')
-        .. ' that has an FMOD folder, then syncs them to FMOD. Muted tracks: asks first.')
-      if S.render_report then
-        ImGui.SameLine(ctx)
-        ImGui.AlignTextToFramePadding(ctx)
-        local first = S.render_report.text:match('^[^\n]*')
-        -- Cut to the room left before FMOD's state and the gear (the full
-        -- report is in the tooltip).
-        local _, stext = footer_status()
-        local room = ImGui.GetContentRegionAvail(ctx) - ImGui.CalcTextSize(ctx, stext)
-          - 2 * ITEM_SPACING_X - h - 14
-        if ImGui.CalcTextSize(ctx, first) > room then
-          while #first > 0 and ImGui.CalcTextSize(ctx, first .. '…') > room do
-            first = first:gsub('[\0-\127\192-\255][\128-\191]*$', '') -- one UTF-8 character
-          end
-          first = first .. '…'
-        end
-        ImGui.TextColored(ctx, S.render_report.col, first)
-        tip(S.render_report.text)
-      end
+      draw_mini_report((#clicked > 0 and 'Renders the takes clicked' or 'Renders every take of the selected tracks')
+        .. ' that has an FMOD folder, then syncs them to FMOD. Muted tracks: asks first.', render_y, h, wide)
       -- FMOD Studio's state in full (its colour tells it), then the gear: always
       -- at the bottom right, level with the list's bottom (never above the
       -- Render line, at the other end of which they then sit).
       if wide then draw_mini_status(render_y) else
         ImGui.SetCursorPosY(ctx, render_y)
         local col, stext, shelp = footer_status()
-        align_right(ImGui.CalcTextSize(ctx, stext) + 2 * (ITEM_SPACING_X + h))
+        align_right(mini_status_width(stext, h))
         ImGui.AlignTextToFramePadding(ctx)
         ImGui.TextColored(ctx, col, stext)
         tip(shelp)
@@ -2927,19 +3241,30 @@ local function draw_settings()
     setting_label(label, help)
     local v = pd[k]
     local on = v ~= nil and v ~= off_value
+    -- Typing (Delete/Backspace empties the field = 0): an off value is held
+    -- until the field is let go, so the checkbox does not untick mid-edit.
+    local pend = S.def_edit and S.def_edit[k]
+    if pend ~= nil then on = true end
     local c, nv_on = ImGui.Checkbox(ctx, '##def_' .. k .. '_on', on)
-    if c then set_default(k, nv_on and default or off_value) end
+    if c then set_default(k, nv_on and default or off_value); if S.def_edit then S.def_edit[k] = nil end end
     ImGui.SameLine(ctx)
     ImGui.BeginDisabled(ctx, not on)
     ImGui.SetNextItemWidth(ctx, 122)
-    local c2, nv = ImGui.InputDouble(ctx, unit .. '##def_' .. k, on and v or default, 0.5, 1, '%.2f')
-    if c2 and on then set_default(k, math.min(hi, math.max(lo, nv))) end
+    local c2, nv = ImGui.InputDouble(ctx, unit .. '##def_' .. k, pend or (on and v or default), 0.5, 1, '%.2f')
+    local active = ImGui.IsItemActive(ctx)
+    S.def_edit = S.def_edit or {}
+    if c2 and on then
+      nv = math.min(hi, math.max(lo, nv))
+      if off_value ~= nil and nv == off_value then S.def_edit[k] = nv
+      else set_default(k, nv); S.def_edit[k] = nil end
+    end
+    if S.def_edit[k] ~= nil and not active and not c2 then set_default(k, off_value); S.def_edit[k] = nil end
     ImGui.EndDisabled(ctx)
   end
   onoff('tail', 'Tail', 'Seconds added after the end of each take.', 's', 1, 0, 60, 0)
   setting_label('Loop', V.LOOP_HELP)
   local c4, lpv = ImGui.Checkbox(ctx, '##def_loop', pd.loop ~= nil)
-  if c4 then set_default('loop', lpv and V.LOOP_XFADE_MS or nil) end
+  if c4 then set_default('loop', lpv and V.LOOP_ON or nil) end
   onoff('normalize', 'Normalize', 'Normalizes every file to this integrated loudness (LUFS-I).', 'LUFS-I', -24, -60, 0, nil)
   onoff('limit', 'Limiter', 'Brickwall limiter at this ceiling, after the normalization.', 'dB', 0, -30, 0, nil)
 
@@ -2971,6 +3296,9 @@ local function draw_settings()
       reaper.ShowConsoleMsg(table.concat(out, '\n') .. '\n')
     end)
   end
+  -- The version, small, to know which one is running.
+  ImGui.Spacing(ctx)
+  ImGui.TextDisabled(ctx, 'FMOD Sync ' .. VERSION)
 
   if changed then save_cfg() end
 end
@@ -3139,6 +3467,13 @@ local function frame()
     render_rows(list)
   end
 
+  local report = S.render_report
+  if report then
+    local now = reaper.time_precise()
+    report.expires = report.expires or (now + 10)
+    if now >= report.expires then S.render_report = nil end
+  end
+
   -- The other action was run while this window is open: dock or undock it.
   local req = reaper.GetExtState(EXT, 'request')
   if req ~= '' then
@@ -3189,13 +3524,7 @@ local function frame()
       refresh_fmod()
     end
     S.was_hovered = hovered
-    if MINI then
-      -- A line along the top: the edge between REAPER's arrange (its scrollbar) and the dock.
-      local wx, wy = ImGui.GetWindowPos(ctx)
-      local ww = ImGui.GetWindowSize(ctx)
-      ImGui.DrawList_AddLine(ImGui.GetWindowDrawList(ctx), wx, wy + 0.5, wx + ww, wy + 0.5,
-        ImGui.GetColor(ctx, ImGui.Col_Separator), 1)
-    end
+
     if not MINI then
       remember_window('main')
       fullscreen_title_button('main')
@@ -3233,6 +3562,13 @@ local function frame()
       ImGui.Separator(ctx)
       draw_footer()
     end
+    -- Replace the content clip for the window outline only.
+    local wx, wy = ImGui.GetWindowPos(ctx)
+    local ww, wh = ImGui.GetWindowSize(ctx)
+    local dl = ImGui.GetWindowDrawList(ctx)
+    ImGui.DrawList_PushClipRect(dl, wx, wy, wx + ww, wy + wh, false)
+    ImGui.DrawList_AddRect(dl, wx, wy, wx + ww, wy + wh, ImGui.GetColor(ctx, ImGui.Col_Separator), 0, 0, 1)
+    ImGui.DrawList_PopClipRect(dl)
     ImGui.End(ctx)
   end
   pop_style()
@@ -3255,6 +3591,7 @@ local function loop()
 end
 
 reaper.atexit(function()
+  render.restore_pending()
   reaper.DeleteExtState(EXT, 'alive', false)
   link.close()
 end)

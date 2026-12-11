@@ -48,7 +48,9 @@ end
 function M.load(json, rpp_path)
   local path = M.config_path(rpp_path)
   if not path then return nil, 'save the REAPER project first' end
-  local s = read_file(path)
+  -- A save stopped between removing the old file and renaming the new one
+  -- (Windows) leaves only the new one, as .tmp: it is the config.
+  local s = read_file(path) or read_file(path .. '.tmp')
   if not s then return M.new_config() end
   local cfg, _, err = json.decode(s)
   if type(cfg) ~= 'table' then return nil, 'cannot read ' .. path .. ': ' .. tostring(err) end
@@ -66,9 +68,12 @@ function M.save(json, rpp_path, cfg)
   local tmp = path .. '.tmp'
   local f, err = io.open(tmp, 'wb')
   if not f then return false, err end
-  f:write(text)
-  f:close()
-  os.remove(path)
+  -- A write that failed (disk full) must not replace the good file.
+  local wrote, werr = f:write(text)
+  local closed, cerr = f:close()
+  if not wrote or not closed then os.remove(tmp); return false, werr or cerr end
+  -- POSIX rename replaces the old file in one step; Windows needs it gone first.
+  if SEP == '\\' then os.remove(path) end
   local ok, err2 = os.rename(tmp, path)
   if not ok then return false, err2 end
   return true
