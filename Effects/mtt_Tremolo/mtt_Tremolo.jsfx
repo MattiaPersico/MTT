@@ -1,0 +1,263 @@
+desc:mtt_Tremolo
+// Version: 1.0
+tags:tremolo modulation
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+
+@init
+ext_nodenorm = 1;
+peak_limit = 1024;
+// Two peak buffers let @gfx publish a finished take with a single assignment.
+peak_bank = 16384;
+peak_mask = peak_bank - 1;
+depth = 1024;
+depth_hz = 100;
+depth_steps = 12000;
+elapsed = -1;
+sample_index = 0;
+next_peak = 0;
+seen_pattern = -1;
+
+function unit(value) (
+  max(0, min(1, value));
+);
+
+function cycle_gain(phase) (
+  0.5 + 0.5 * cos(2 * $pi * phase);
+);
+
+
+function depth_at(seconds) local(position, index, frac) (
+  position = min(depth_steps, seconds * depth_hz);
+  index = min(floor(position), depth_steps - 1);
+  frac = position - index;
+  // Zero-filled memory means full depth; store its complement.
+  1 - (depth[index] + frac * (depth[index + 1] - depth[index]));
+);
+
+@serialize
+// The host can restore state before @init; use the fixed buffer layout here.
+file_avail(0) < 0 ? (
+  stored_pattern = pattern;
+  stored_count = stored_pattern & 16383;
+  file_var(0, stored_count);
+  file_mem(0, stored_pattern - stored_count, stored_count);
+  file_mem(0, 1024, 12001);
+) : file_avail(0) > 0 ? (
+  stored_count = 0;
+  file_var(0, stored_count);
+  stored_count = max(0, min(1024, floor(stored_count)));
+  pattern = file_mem(0, 0, stored_count);
+  file_mem(0, 1024, 12001);
+  seen_pattern = -1;
+);
+
+@sample
+(spl0 !== 0 || spl1 !== 0) ? (
+  t = sample_index / srate;
+  elapsed = t;
+  sample_index += 1;
+
+  audio_pattern = pattern;
+  audio_pattern !== seen_pattern ? (
+    audio_count = audio_pattern & peak_mask;
+    audio_peaks = audio_pattern - audio_count;
+    seen_pattern = audio_pattern;
+    next_peak = 0;
+  );
+  while (next_peak < audio_count && t >= audio_peaks[next_peak]) (
+    next_peak += 1;
+  );
+  (next_peak > 0 && next_peak < audio_count) ? (
+    cycle_start = audio_peaks[next_peak - 1];
+    cycle_end = audio_peaks[next_peak];
+    cycle_end > cycle_start ? (
+      gain = 1 - depth_at(t) * (1 - cycle_gain((t - cycle_start) / (cycle_end - cycle_start)));
+      spl0 *= gain;
+      spl1 *= gain;
+    );
+  );
+) : (
+  elapsed = -1;
+  sample_index = 0;
+  next_peak = 0;
+);
+
+@gfx 660 380
+function box(x, y, w, h, r, g, b) (
+  gfx_set(r, g, b);
+  gfx_rect(x, y, w, h);
+);
+
+function label(x, y, text) (
+  gfx_x = x;
+  gfx_y = y;
+  gfx_drawstr(text);
+);
+
+function hover(x, y, w, h) (
+  mouse_x >= x && mouse_x < x + w && mouse_y >= y && mouse_y < y + h;
+);
+
+now = time_precise();
+ui_time = elapsed;
+ui_time !== previous_ui_time ? (
+  previous_ui_time = ui_time;
+  last_audio_update = now;
+);
+// No new samples may arrive after transport stops; don't leave a stale cursor.
+now - last_audio_update > 0.25 ? ui_time = -1;
+
+w = gfx_w - 32;
+plot_h = floor((gfx_h - 154) * 0.5);
+plot_y = 100;
+depth_y = plot_y + plot_h + 24;
+left_down = mouse_cap & 1;
+pressed = left_down && !left_was_down;
+left_was_down = left_down;
+
+box(0, 0, gfx_w, gfx_h, 0.07, 0.08, 0.10);
+(w > 190 && plot_h > 30) ? (
+  pressed && hover(16, 40, 76, 30) ? (
+    rec ? (
+      rec_count > 0 ? pattern = rec_peaks + rec_count;
+      rec = 0;
+    ) : (
+      rec_count = 0;
+      rec_peaks = pattern >= peak_bank ? 0 : peak_bank;
+      rec = 1;
+    );
+  ) : pressed && hover(100, 40, w - 84, 30) && rec ? (
+    rec_count === 0 ? (
+      rec_start = now;
+      rec_peaks[0] = 0;
+      rec_count = 1;
+    ) : (
+      tap_offset = now - rec_start;
+      (rec_count < peak_limit && tap_offset <= depth_steps / depth_hz && tap_offset > rec_peaks[rec_count - 1]) ? (
+        rec_peaks[rec_count] = tap_offset;
+        rec_count += 1;
+      );
+    );
+  );
+
+  ui_pattern = pattern;
+  capturing = rec && rec_count > 0;
+  ui_count = capturing ? rec_count : (ui_pattern & peak_mask);
+  ui_peaks = capturing ? rec_peaks : ui_pattern - ui_count;
+  ui_end = ui_count > 0 ? ui_peaks[ui_count - 1] : 0;
+  capture_time = capturing ? min(depth_steps / depth_hz, now - rec_start) : 0;
+  span = max(ui_end, capture_time);
+  span <= 0 ? span = 1;
+
+  // The pencil stays anchored to seconds from onset as later taps extend the view.
+  !left_down || rec || ui_end <= 0 ? pencil = 0;
+  pressed && !rec && ui_end > 0 && hover(16, depth_y, w, plot_h) ? (
+    pencil = 1;
+    pencil_prev = -1;
+  );
+  pencil ? (
+    pencil_index = min(depth_steps, floor(unit((mouse_x - 16) / w) * span * depth_hz + 0.5));
+    pencil_value = unit((mouse_y - depth_y) / (plot_h - 1));
+    pencil_prev < 0 ? pencil_prev = pencil_index;
+    steps = max(pencil_index, pencil_prev) - min(pencil_index, pencil_prev);
+    steps > 0 ? (
+      step = (pencil_index - pencil_prev) / steps;
+      j = 1;
+      loop(steps,
+        depth[pencil_prev + j * step] = pencil_last + (pencil_value - pencil_last) * j / steps;
+        j += 1;
+      );
+    );
+    depth[pencil_index] = pencil_value;
+    pencil_prev = pencil_index;
+    pencil_last = pencil_value;
+  );
+
+  gfx_set(0.90, 0.93, 0.97);
+  label(16, 14, "mtt_Tremolo");
+  label(16, 80, "PERFORMANCE  /  LFO");
+  label(16, depth_y - 19, "PENCIL DEPTH  /  top: full   bottom: dry");
+
+  box(16, 40, 76, 30, rec ? 0.69 : 0.22, 0.20, 0.24);
+  box(100, 40, w - 84, 30, 0.14, rec ? 0.37 : 0.19, 0.24);
+  gfx_set(0.96, 0.97, 0.99);
+  label(27, 49, rec ? "STOP REC" : "REC");
+  rec ? (
+    !capturing ? label(112, 49, "CLICK TO START THE TAKE") :
+    rec_count >= peak_limit ? label(112, 49, "Peak limit reached") :
+    capture_time >= depth_steps / depth_hz ? label(112, 49, "Time limit reached") :
+    label(112, 49, "CLICK TO MARK A CREST");
+  ) : label(112, 49, "Arm REC to perform");
+
+  box(16, plot_y, w, plot_h, 0.12, 0.14, 0.18);
+  box(16, depth_y, w, plot_h, 0.12, 0.14, 0.18);
+  gfx_set(0.24, 0.28, 0.33);
+  j = 1;
+  loop(3,
+    gx = 16 + w * j / 4;
+    gfx_line(gx, plot_y, gx, plot_y + plot_h);
+    gfx_line(gx, depth_y, gx, depth_y + plot_h);
+    j += 1;
+  );
+
+  // The graph uses the same complete cycle as the audio between adjacent taps.
+  gfx_set(0.34, 0.83, 0.96);
+  j = 0;
+  prev_x = 16;
+  prev_y = plot_y;
+  loop(max(0, ui_count - 1),
+    x0 = 16 + w * unit(ui_peaks[j] / span);
+    x1 = 16 + w * unit(ui_peaks[j + 1] / span);
+    gfx_line(prev_x, prev_y, x0, plot_y, 1);
+    segments = max(8, floor((x1 - x0) / 3));
+    k = 1;
+    prev_x = x0;
+    prev_y = plot_y;
+    loop(segments,
+      phase = k / segments;
+      px = x0 + (x1 - x0) * phase;
+      py = plot_y + plot_h * (1 - cycle_gain(phase));
+      gfx_line(prev_x, prev_y, px, py, 1);
+      prev_x = px;
+      prev_y = py;
+      k += 1;
+    );
+    j += 1;
+  );
+  gfx_line(prev_x, prev_y, 16 + w, plot_y);
+  gfx_set(0.70, 0.92, 0.99);
+  j = 0;
+  loop(ui_count,
+    gfx_rect(15 + w * unit(ui_peaks[j] / span), plot_y, 3, 5);
+    j += 1;
+  );
+
+  gfx_set(0.98, 0.72, 0.37);
+  px = 16;
+  py = depth_y + plot_h * (1 - depth_at(0));
+  j = 1;
+  loop(w,
+    nx = 16 + j;
+    ny = depth_y + plot_h * (1 - depth_at(span * j / w));
+    gfx_line(px, py, nx, ny, 1);
+    px = nx;
+    py = ny;
+    j += 1;
+  );
+
+  cursor_time = capturing ? capture_time : ui_time;
+  (cursor_time >= 0 && (capturing || ui_end > 0)) ? (
+    gx = 16 + w * unit(cursor_time / span);
+    gfx_set(0.95, 0.96, 1, 0.55);
+    gfx_line(gx, plot_y, gx, plot_y + plot_h);
+    gfx_line(gx, depth_y, gx, depth_y + plot_h);
+  );
+  gfx_set(0.72, 0.76, 0.83);
+  gfx_x = 16;
+  gfx_y = depth_y + plot_h + 8;
+  gfx_printf("0 to %.3f s  |  %d crests  |  %s", span, ui_count,
+             ui_time >= 0 ? "INPUT ACTIVE" : "SILENCE");
+);
