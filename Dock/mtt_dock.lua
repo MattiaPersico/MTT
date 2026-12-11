@@ -9,17 +9,22 @@
 --    on that point). Left-drag elsewhere selects a zone of the file; dragging
 --    the zone onto the arrange makes a new item on the same file.
 --  * Anything else: the loopback recorder on the master (mtt_dock_recorder.jsfx,
---    last in the master chain). Sound enters on the right. Left-drag selects
---    (the edges of the selection drag too, and snap to the sounds found in the
---    recording), double-click selects the sound under the mouse, and dragging
---    the selection takes it out onto the arrange as a new item, cut at the
---    sound's first sample: stereo, or with Cmd held mono / stereo / original.
+--    last in the master chain), shown as its ring: a head runs from left to
+--    right writing the newest sound over the oldest, and starts again at the
+--    left; Shift+wheel turns the ring (content and head together), so any
+--    moment can be brought to the middle. Left-drag selects (the edges of the
+--    selection drag too, and snap to the sounds found in the recording; a
+--    selection never crosses the head), double-click selects the sound under
+--    the mouse, and dragging the selection takes it out onto the arrange as a
+--    new item, cut at the sound's first sample: stereo, or with Cmd held
+--    mono / stereo / original.
 --
 -- In both: holding the right button listens from that point (the item through
 -- its track and FX, the recording through the master output); wheel zooms,
--- Shift+wheel scrolls, Cmd/Ctrl+wheel scales the waveform height, and the
--- waveform's dynamics are compressed for display (settings: Dynamics). The
--- gear in the bottom right corner opens the settings.
+-- Shift+wheel scrolls (in the recorder: turns the ring), Cmd/Ctrl+wheel
+-- scales the waveform height, and the waveform's dynamics are compressed for
+-- display (settings: Dynamics). The gear in the bottom right corner opens
+-- the settings.
 -- Needs ReaImGui and SWS (CF_Preview for track previews, BR_ for the drop).
 
 if not reaper.APIExists('ImGui_GetBuiltinPath') then
@@ -326,6 +331,7 @@ end
 -- Settings: saved in ExtState, edited in the gear panel.
 
 local DEFAULTS = {
+  rec_auto_add = false,
   rec_threshold = -74, -- dBFS: the recorder writes only above this
   rec_preroll = 50,    -- ms kept from before the signal crossed the threshold
   rec_hold = 300,      -- ms the recorder keeps going after the signal fell below
@@ -354,20 +360,22 @@ end
 -- come from the REAPER theme's background as in FMOD Sync Mini.
 
 -- Lib/mtt_ui.lua, the shared MTT style, always docked (theme colours, font 13),
--- with this strip's tighter window padding. Beside this script (ReaPack) or in
--- Lib/ above it (repository).
-local UI
-do
+-- with this strip's tighter window padding; Lib/mtt_ring.lua, the model of the
+-- recorder's ring view. Beside this script (ReaPack) or in Lib/ above it
+-- (repository).
+local function load_lib(name)
   local dir = SCRIPT_DIR
   for _ = 0, 3 do
-    for _, p in ipairs({ dir .. 'mtt_ui.lua', dir .. 'Lib/mtt_ui.lua' }) do
-      if not UI and reaper.file_exists(p) then UI = dofile(p) end
+    for _, p in ipairs({ dir .. name, dir .. 'Lib/' .. name }) do
+      if reaper.file_exists(p) then return dofile(p) end
     end
     dir = dir .. '../'
   end
+  return nil
 end
-if not UI then
-  reaper.MB('mtt_ui.lua is missing: reinstall mtt_dock.', 'mtt_dock', 0)
+local UI, RING = load_lib('mtt_ui.lua'), load_lib('mtt_ring.lua')
+if not UI or not RING then
+  reaper.MB((UI and 'mtt_ring.lua' or 'mtt_ui.lua') .. ' is missing: reinstall mtt_dock.', 'mtt_dock', 0)
   return
 end
 local ui = UI.new(ImGui, ctx, { vars = { [ImGui.StyleVar_WindowPadding] = { 6, 5 } } })
@@ -432,9 +440,9 @@ local R = {
   gate = false, level = 0, playpos = -1,
   fx_idx = nil, fx_count = 0, fx_check = 0, -- where the recorder sits on the master
   sel = nil,             -- { a, b } absolute frames
-  span = nil,            -- frames shown; nil = the whole buffer
-  view_end = nil,        -- last frame shown; nil = live (follows the recording)
-  pinned_by_hover = false,
+  S = 0,                 -- the window's start in the unrolled ring (see Lib/mtt_ring.lua)
+  span = nil,            -- frames shown; nil = the whole ring
+  follow = true,         -- the window keeps the head in view
   gain = 1,
 }
 
@@ -457,7 +465,7 @@ local function recorder_update(now)
     R.srate, R.nch, R.cap = rd(G.SRATE), math.floor(rd(G.NCH)), rd(G.CAP)
     R.K, R.nb = math.floor(rd(G.K)), math.floor(rd(G.NB))
     R.pmax, R.pmin, R.next_bin, R.sel = {}, {}, 0, nil
-    R.span, R.view_end, R.pinned_by_hover = nil, nil, false
+    R.S, R.span, R.follow = rd(G.W), nil, true -- the head at the left edge
     R.sound_cache = {}
     R.snap, R.snap_want = nil, false -- a held snapshot is asked for again
   end
@@ -601,15 +609,6 @@ local function find_recorders(master)
   return list
 end
 
--- Checked twice a second.
-local function recorder_fx(now)
-  if now - R.fx_check < 0.5 then return end
-  R.fx_check = now
-  local master = reaper.GetMasterTrack(0)
-  local list = find_recorders(master)
-  R.fx_count = reaper.TrackFX_GetCount(master)
-  R.fx_idx, R.fx_n = list[1], #list
-end
 
 -- Copies the JSFX next to this script into <resources>/Effects/mtt/ (when it
 -- is missing or differs) and adds it at the end of the master chain. replace:
@@ -618,6 +617,8 @@ end
 local install_error = nil
 local function install_recorder(replace)
   install_error = nil
+  local master = reaper.GetMasterTrack(0)
+  if not replace and #find_recorders(master) > 0 then return end
   local f = io.open(SCRIPT_DIR .. JSFX_FILE, 'rb')
   if not f then install_error = JSFX_FILE .. ' is missing next to the script.'; return end
   local data = f:read('a')
@@ -634,7 +635,6 @@ local function install_recorder(replace)
     h:write(data)
     h:close()
   end
-  local master = reaper.GetMasterTrack(0)
   reaper.Undo_BeginBlock()
   if replace then
     local list = find_recorders(master)
@@ -648,6 +648,26 @@ local function install_recorder(replace)
   reaper.Undo_EndBlock(replace and 'mtt_dock: update recorder on master' or 'mtt_dock: add recorder to master', -1)
   if idx < 0 then install_error = 'REAPER could not load ' .. dst end
   R.fx_check = 0
+end
+
+-- Scan twice a second, or immediately on a tab or setting change.
+local function recorder_fx(now)
+  local master = reaper.GetMasterTrack(0)
+  local tab_changed = master ~= R.fx_master
+  local setting_changed = cfg.rec_auto_add ~= R.fx_auto_add
+  if not tab_changed and not setting_changed and now - R.fx_check < 0.5 then return end
+  if tab_changed then install_error = nil end
+  R.fx_master, R.fx_auto_add, R.fx_check = master, cfg.rec_auto_add, now
+  local list = find_recorders(master)
+  -- Try once per observed absence; a failed add must not retry on every scan.
+  if tab_changed or setting_changed or #list > 0 then R.fx_auto_attempted = false end
+  if cfg.rec_auto_add and #list == 0 and not R.fx_auto_attempted then
+    install_recorder()
+    list = find_recorders(master)
+    R.fx_auto_attempted = #list == 0
+  end
+  R.fx_count = reaper.TrackFX_GetCount(master)
+  R.fx_idx, R.fx_n = list[1], #list
 end
 
 local function move_recorder_last()
@@ -1214,14 +1234,24 @@ local function draw_edge_fades(dl, x0, y0, w, h, col, keep)
 end
 
 -- While zoomed in, a thin bar along the top: the whole length and, lighter,
--- the part in view (its place and its share).
+-- the part in view (its place and its share). For the recorder's ring the
+-- bar runs from the oldest frame to the newest, and a view across the head
+-- shows in two pieces.
 local function draw_zoom_bar(dl, x0, y0, w, frac_start, frac_len, col)
   if frac_len >= 0.999 then return end
   local y1, y2 = y0 + 1, y0 + 4
   ImGui.DrawList_AddRectFilled(dl, x0, y1, x0 + w, y2, with_alpha(col.text, 0x22))
-  local a = x0 + clamp(frac_start, 0, 1) * w
-  local b = x0 + clamp(frac_start + frac_len, 0, 1) * w
-  ImGui.DrawList_AddRectFilled(dl, a, y1, math.max(b, a + 3), y2, with_alpha(col.text, 0xA0))
+  local function piece(f0, f1)
+    local a = x0 + clamp(f0, 0, 1) * w
+    local b = x0 + clamp(f1, 0, 1) * w
+    ImGui.DrawList_AddRectFilled(dl, a, y1, math.max(b, a + 3), y2, with_alpha(col.text, 0xA0))
+  end
+  if frac_start + frac_len <= 1 then
+    piece(frac_start, frac_start + frac_len)
+  else
+    piece(frac_start, 1)
+    piece(0, frac_start + frac_len - 1)
+  end
 end
 
 -- Take and sound brackets show only while the mouse is over the dock.
@@ -1552,6 +1582,8 @@ local function draw_recorder_message(status)
   recorder_buttons(status)
 end
 
+local REC_ZOOM_MIN = 0.05 -- s: the narrowest recorder view
+
 local function draw_recorder_view(x0, y0, w, h, dl, col, status)
   local now = reaper.time_precise()
   recorder_sounds(now)
@@ -1560,49 +1592,55 @@ local function draw_recorder_view(x0, y0, w, h, dl, col, status)
   S.rec_hover = hovered
   local busy = S.press or S.listen or S.drag
 
-  -- Live view follows the recording; it holds still under the mouse.
-  if hovered or busy then
-    if not R.view_end then R.view_end, R.pinned_by_hover = R.W, true end
-  elseif R.pinned_by_hover then
-    R.view_end, R.pinned_by_hover = nil, false
-  end
   local cap = math.max(1, R.cap)
-  local span = clamp(R.span or cap, math.max(1, R.srate * 0.05), cap)
-  local E = R.view_end or R.W
-  local function x_to_f(x) return E - span + (x - x0) / w * span end
-  local function f_to_x(f) return x0 + (f - (E - span)) / span * w end
-  local f_mouse = x_to_f(mx_)
+  local Wv = R.W
+  local zmin = math.min(cap, math.max(1, R.srate * REC_ZOOM_MIN))
+  local span = clamp(R.span or cap, zmin, cap)
+  -- Live, the window keeps up with the head (under the mouse the snapshot
+  -- holds Wv still, so nothing moves).
+  R.S = RING.follow(R.S, span, Wv, cap, R.follow)
+  local function x_to_u(x) return R.S + (x - x0) / w * span end
+  local function u_to_x(u) return x0 + (u - R.S) / span * w end
+  local function f_to_x(f) return u_to_x(RING.u(f, R.S, cap)) end
+  local u_mouse = x_to_u(mx_)
 
-  -- Wheel
+  -- Wheel: zoom around the mouse, Shift turns the ring.
   if hovered then
     local zf, scroll, gf = wheel_input()
-    -- Showing the whole buffer leaves nothing to scroll to.
-    if zf and zf == 1 and gf == 1 and span >= cap then zf = nil end
     if zf then
-      local ns = clamp(span * zf, math.max(1, R.srate * 0.05), cap)
-      local ne = f_mouse + (E - f_mouse) * ns / span
-      ne = ne - scroll * 0.1 * ns
-      -- The view stays inside the buffer: its left edge no earlier than the
-      -- buffer's (W - cap), its right edge no later than the newest frame.
-      ne = clamp(ne, math.min(R.W, R.W - cap + ns), R.W)
-      R.span = ns
-      if ne >= R.W then
-        R.view_end, R.pinned_by_hover = R.W, true -- back to live once the mouse leaves
-      else
-        R.view_end, R.pinned_by_hover = ne, false
-      end
+      local ns = clamp(span * zf, zmin, cap)
+      -- The window follows the head again once the head is back in it.
+      R.S, R.follow = RING.wheel(R.S, span, ns, (mx_ - x0) / w, scroll * 0.1, Wv, cap)
+      R.span = ns < cap and ns or nil
+      span = ns
       R.gain = clamp(R.gain * gf, 1, 256)
-      E, span = R.view_end or R.W, ns
-      f_mouse = x_to_f(mx_)
+      u_mouse = x_to_u(mx_)
     end
   end
+  local f_mouse = RING.real(u_mouse, Wv, cap)
+  local has_data = f_mouse >= R.oldest and f_mouse < Wv
 
   local tol = 8 / w * span -- sound and burst edges pull the selection within 8 px
-  local function f_snapped() return snap_frame(clamp(f_mouse, R.oldest, R.W), R.snaps, tol) end
+  -- The frame under the mouse for a drag that began on one side of the head.
+  local function drag_frame(new_side)
+    local f = RING.drag_real(u_mouse, Wv, cap, new_side)
+    return snap_frame(clamp(f, R.oldest, Wv), R.snaps, tol)
+  end
   local formats = ImGui.GetKeyMods(ctx) & ImGui.Mod_Ctrl ~= 0 -- Cmd shows mono / stereo / original
   local has_sel = R.sel and R.sel[2] > R.sel[1]
-  local sx1, sx2
-  if has_sel then sx1, sx2 = f_to_x(R.sel[1]), f_to_x(R.sel[2]) end
+  local pieces = has_sel and RING.pieces(R.sel[1], R.sel[2], R.S, cap) or {}
+  local sx1, sx2 -- the selection's edges on screen
+  local function sel_edges()
+    sx1, sx2 = f_to_x(R.sel[1]), f_to_x(R.sel[2])
+    if R.sel[2] == R.S then sx2 = u_to_x(R.S + cap) end
+  end
+  if has_sel then sel_edges() end
+  local function in_sel_x(x)
+    for _, p in ipairs(pieces) do
+      if x > u_to_x(p[1]) and x < u_to_x(p[2]) then return true end
+    end
+    return false
+  end
 
   -- What the left button would grab: an edge of the selection (5 px either
   -- side), or the selection itself (to take it out).
@@ -1611,14 +1649,14 @@ local function draw_recorder_view(x0, y0, w, h, dl, col, status)
   if has_sel and hovered and not busy then
     local d1, d2 = math.abs(mx_ - sx1), math.abs(mx_ - sx2)
     if d1 <= EDGE_PX and d1 <= d2 then edge_hover = 1 elseif d2 <= EDGE_PX then edge_hover = 2 end
-    if not edge_hover and mx_ > sx1 and mx_ < sx2 then
+    if not edge_hover and in_sel_x(mx_) then
       grip_hover = grip_at(my_, y0, h, formats)
     end
   end
 
   -- Right button held: listen from that point (through the master output).
-  if hovered and ImGui.IsMouseClicked(ctx, ImGui.MouseButton_Right) and f_mouse < R.W then
-    rec_play_start(math.floor(math.max(f_mouse, R.oldest)))
+  if hovered and ImGui.IsMouseClicked(ctx, ImGui.MouseButton_Right) and has_data then
+    rec_play_start(math.floor(f_mouse))
     S.listen = 'rec'
   end
   if S.listen == 'rec' and not ImGui.IsMouseDown(ctx, ImGui.MouseButton_Right) then
@@ -1629,36 +1667,40 @@ local function draw_recorder_view(x0, y0, w, h, dl, col, status)
   -- Left button: double-click selects the sound (or the burst) under the
   -- mouse; on an edge it moves that edge; inside the selection it takes it
   -- out to the arrange; anywhere else it drags a new selection (a click alone
-  -- clears it).
+  -- clears it). A drag stays on the side of the head it began on.
   if hovered and ImGui.IsMouseDoubleClicked(ctx, ImGui.MouseButton_Left) then
     S.press = nil
     local pick, best = nil, tol
-    for _, so in ipairs(R.sounds) do
-      if f_mouse >= so.s and f_mouse <= so.e then pick = so; break end
-      local d = f_mouse < so.s and so.s - f_mouse or f_mouse - so.e
-      if d <= best then pick, best = so, d end
-    end
-    if not pick then
-      for _, sg in ipairs(R.segs) do
-        if f_mouse >= sg.s and f_mouse <= sg.e then pick = sg; break end
+    if has_data then
+      for _, so in ipairs(R.sounds) do
+        if f_mouse >= so.s and f_mouse <= so.e then pick = so; break end
+        local d = f_mouse < so.s and so.s - f_mouse or f_mouse - so.e
+        if d <= best then pick, best = so, d end
+      end
+      if not pick then
+        for _, sg in ipairs(R.segs) do
+          if f_mouse >= sg.s and f_mouse <= sg.e then pick = sg; break end
+        end
       end
     end
     if pick then R.sel = { pick.s, pick.e } end
   elseif hovered and ImGui.IsMouseClicked(ctx, ImGui.MouseButton_Left) then
     if edge_hover then
-      S.press = { kind = 'rec', edge = edge_hover }
+      -- The edge keeps to its side of the head: frames from S on are before it.
+      S.press = { kind = 'rec', edge = edge_hover, new_side = R.sel[edge_hover] >= R.S }
     elseif grip_hover then
       S.press = { kind = 'rec', grip = grip_hover, x = mx_, y = my_ }
-    else
-      local f = f_snapped()
-      S.press = { kind = 'rec', select = true, x = mx_, anchor = f }
+    elseif has_data then
+      local new_side = u_mouse < Wv
+      local f = drag_frame(new_side)
+      S.press = { kind = 'rec', select = true, x = mx_, anchor = f, new_side = new_side }
       R.sel = { f, f }
     end
   end
   if S.press and S.press.kind == 'rec' then
     if ImGui.IsMouseDown(ctx, ImGui.MouseButton_Left) then
       if S.press.edge and R.sel then
-        R.sel[S.press.edge] = f_snapped()
+        R.sel[S.press.edge] = drag_frame(S.press.new_side)
         if R.sel[1] > R.sel[2] then -- dragged past the other edge
           R.sel = { R.sel[2], R.sel[1] }
           S.press.edge = 3 - S.press.edge
@@ -1676,7 +1718,7 @@ local function draw_recorder_view(x0, y0, w, h, dl, col, status)
           export_start(math.floor(R.sel[1]), math.floor(R.sel[2]), S.press.grip, on_sound)
         end
       elseif S.press.select then
-        local f, a = f_snapped(), S.press.anchor
+        local f, a = drag_frame(S.press.new_side), S.press.anchor
         R.sel = { math.min(a, f), math.max(a, f) }
       end
     else
@@ -1698,23 +1740,38 @@ local function draw_recorder_view(x0, y0, w, h, dl, col, status)
     ImGui.SetMouseCursor(ctx, ImGui.MouseCursor_ResizeEW)
   end
   has_sel = R.sel and R.sel[2] > R.sel[1]
+  pieces = has_sel and RING.pieces(R.sel[1], R.sel[2], R.S, cap) or {}
   sx1, sx2 = nil, nil
-  if has_sel then sx1, sx2 = f_to_x(R.sel[1]), f_to_x(R.sel[2]) end
+  if has_sel then sel_edges() end
+  local keep = {} -- the selection's pieces on screen, as { x1, x2 }
+  for _, p in ipairs(pieces) do keep[#keep + 1] = { u_to_x(p[1]), u_to_x(p[2]) } end
 
   -- Paint
   local cy, half = y0 + h / 2, h / 2 - 2
   ImGui.DrawList_AddLine(dl, x0, cy, x0 + w, cy, col.mid, 1)
-  if sx1 then
-    ImGui.DrawList_AddRectFilled(dl, math.max(x0, sx1), y0, math.min(x0 + w, sx2), y0 + h, col.hi_bg)
+  for _, k in ipairs(keep) do
+    ImGui.DrawList_AddRectFilled(dl, math.max(x0, k[1]), y0, math.min(x0 + w, k[2]), y0 + h, col.hi_bg)
   end
+  -- The oldest part of the ring, the next to be overwritten, is a little
+  -- fainter: from AGE_FADE of the ring's length on, down to AGE_DIM.
+  local AGE_FADE, AGE_DIM = 0.85, 0.55
   local fpp = span / w
   for i = 0, math.floor(w) - 1 do
-    local f0 = E - span + i * fpp
-    local mx, mn = rec_peak(f0, f0 + fpp)
+    local u0 = R.S + i * fpp
+    local f0, f1 = RING.span(u0, u0 + fpp, Wv, cap)
+    local mx, mn = rec_peak(f0, f1)
     if mx then
-      local x = x0 + i
-      local c = (sx1 and x >= sx1 and x <= sx2) and col.hi or col.wave
-      stroke(dl, x, cy, half, mx, mn, R.gain, c)
+      local c
+      if has_sel and f0 >= R.sel[1] and f0 < R.sel[2] then
+        c = col.hi
+      else
+        local age = (Wv - f0) / cap
+        c = col.wave
+        if age > AGE_FADE then
+          c = blend(col.wave, col.bg, 1 - (1 - AGE_DIM) * (age - AGE_FADE) / (1 - AGE_FADE))
+        end
+      end
+      stroke(dl, x0 + i, cy, half, mx, mn, R.gain, c)
     end
   end
   -- Where one burst ends and the next begins (the silence between them was
@@ -1728,16 +1785,21 @@ local function draw_recorder_view(x0, y0, w, h, dl, col, status)
       end
     end
   end
-  draw_edge_fades(dl, x0, y0, w, h, col, { sx1 and { sx1, sx2 } or nil })
-  draw_zoom_bar(dl, x0, y0, w, (E - span - (R.W - cap)) / cap, span / cap, col)
+  -- The whole ring has no edges (the left one goes on from the right one):
+  -- the waveform fades at the edges only while zoomed in.
+  if span < cap then draw_edge_fades(dl, x0, y0, w, h, col, keep) end
+  draw_zoom_bar(dl, x0, y0, w, RING.bar_start(R.S, Wv, cap), span / cap, col)
   -- The sounds found inside the bursts: a thin bracket along the bottom, as
   -- the takes of a file in the item view.
   for _, so in ipairs(marks_visible() and R.sounds or {}) do
-    local a, b = f_to_x(so.s), f_to_x(so.e)
-    if b >= x0 and a <= x0 + w then
-      a, b = math.max(a, x0), math.min(b, x0 + w)
-      ImGui.DrawList_AddLine(dl, a, y0 + h - 2, b, y0 + h - 2, col.dim, 2)
-      ImGui.DrawList_AddLine(dl, a, y0 + h - 6, a, y0 + h - 1, col.dim, 1)
+    for _, p in ipairs(RING.pieces(so.s, so.e, R.S, cap)) do
+      local a, b = u_to_x(p[1]), u_to_x(p[2])
+      if b >= x0 and a <= x0 + w then
+        local first = p[1] == RING.u(so.s, R.S, cap)
+        a, b = math.max(a, x0), math.min(b, x0 + w)
+        ImGui.DrawList_AddLine(dl, a, y0 + h - 2, b, y0 + h - 2, col.dim, 2)
+        if first then ImGui.DrawList_AddLine(dl, a, y0 + h - 6, a, y0 + h - 1, col.dim, 1) end
+      end
     end
   end
   if sx1 then
@@ -1749,29 +1811,39 @@ local function draw_recorder_view(x0, y0, w, h, dl, col, status)
     end
   end
   -- While the mouse is over the selection (or dragging it out) it lights up;
-  -- with Cmd held it shows its three bands: mono, stereo, original.
-  local over_sel = sx1 and hovered and not busy and not edge_hover and mx_ > sx1 and mx_ < sx2
+  -- with Cmd held it shows its three bands: mono, stereo, original (on each
+  -- piece, when the selection runs past the right edge and on at the left).
+  local over_sel = sx1 and hovered and not busy and not edge_hover and in_sel_x(mx_)
   if sx1 and (over_sel or S.drag) then
-    local bx1, bx2 = math.max(x0, sx1), math.min(x0 + w, sx2)
-    if formats and not S.drag then
-      local labels = { mono = 'MONO', stereo = 'STEREO',
-        orig = R.nch > 2 and ('ORIGINAL ' .. R.nch .. ' ch') or 'ORIGINAL' }
-      for k, b in ipairs(GRIP_BANDS) do
-        local by1 = y0 + (k - 1) * h / 3
-        local by2 = by1 + h / 3
-        local hot = b == grip_hover
-        ImGui.DrawList_AddRectFilled(dl, bx1, by1, bx2, by2, with_alpha(COL_ACCENT, hot and 0x50 or 0x1C))
-        if k > 1 then ImGui.DrawList_AddLine(dl, bx1, by1, bx2, by1, with_alpha(COL_ACCENT, 0x90), 1) end
-        -- The name sits on a plate, so it reads even past a narrow selection.
-        local tw, th = ImGui.CalcTextSize(ctx, labels[b])
-        local tx, ty = (bx1 + bx2 - tw) / 2, (by1 + by2 - th) / 2
-        ImGui.DrawList_AddRectFilled(dl, tx - 4, ty - 1, tx + tw + 4, ty + th + 1,
-          with_alpha(col.bg, 0xD0))
-        ImGui.DrawList_AddText(dl, tx, ty, hot and col.text or col.dim, labels[b])
+    for _, k in ipairs(keep) do
+      local bx1, bx2 = math.max(x0, k[1]), math.min(x0 + w, k[2])
+      if bx2 > bx1 then
+        if formats and not S.drag then
+          local labels = { mono = 'MONO', stereo = 'STEREO',
+            orig = R.nch > 2 and ('ORIGINAL ' .. R.nch .. ' ch') or 'ORIGINAL' }
+          for kb, b in ipairs(GRIP_BANDS) do
+            local by1 = y0 + (kb - 1) * h / 3
+            local by2 = by1 + h / 3
+            local hot = b == grip_hover
+            ImGui.DrawList_AddRectFilled(dl, bx1, by1, bx2, by2, with_alpha(COL_ACCENT, hot and 0x50 or 0x1C))
+            if kb > 1 then ImGui.DrawList_AddLine(dl, bx1, by1, bx2, by1, with_alpha(COL_ACCENT, 0x90), 1) end
+            -- The name sits on a plate, so it reads even past a narrow selection.
+            local tw, th = ImGui.CalcTextSize(ctx, labels[b])
+            local tx, ty = (bx1 + bx2 - tw) / 2, (by1 + by2 - th) / 2
+            ImGui.DrawList_AddRectFilled(dl, tx - 4, ty - 1, tx + tw + 4, ty + th + 1,
+              with_alpha(col.bg, 0xD0))
+            ImGui.DrawList_AddText(dl, tx, ty, hot and col.text or col.dim, labels[b])
+          end
+        else
+          ImGui.DrawList_AddRectFilled(dl, bx1, y0, bx2, y0 + h, with_alpha(COL_ACCENT, 0x18))
+        end
       end
-    else
-      ImGui.DrawList_AddRectFilled(dl, bx1, y0, bx2, y0 + h, with_alpha(COL_ACCENT, 0x18))
     end
+  end
+  -- The head: red while the recorder writes, faint while it waits for sound.
+  local hx = u_to_x(Wv)
+  if hx >= x0 and hx <= x0 + w then
+    ImGui.DrawList_AddLine(dl, hx, y0, hx, y0 + h, R.gate and COL_REC or with_alpha(col.text, 0x70), 2)
   end
   if R.playpos >= 0 then
     local x = f_to_x(R.playpos)
@@ -1915,6 +1987,8 @@ local function draw_settings()
     ImGui.SetCursorPosX(ctx, LABEL_W)
     ImGui.TextColored(ctx, COL_REC, install_error)
   end
+  setting_label('Auto-add', "Add the recorder when the active project's master has none, including after removal. If adding fails, the dock does not keep retrying.")
+  checkbox('Add missing recorder##rec_auto_add', 'rec_auto_add')
   setting_label('Input', 'What reaches the recorder now; the line is the threshold.')
   draw_level_meter(CONTROL_W)
   setting_label('Threshold', 'The recorder writes only while the master is above this.')
@@ -1968,12 +2042,7 @@ local function frame()
   local visible, open = ImGui.Begin(ctx, 'mtt_dock', true,
     ImGui.WindowFlags_NoCollapse | ImGui.WindowFlags_NoScrollbar | ImGui.WindowFlags_NoScrollWithMouse)
   if visible then
-    -- A line along the top, as in FMOD Sync Mini: the edge between REAPER's
-    -- arrange (its scrollbar) and the dock.
-    local wx, wy = ImGui.GetWindowPos(ctx)
-    local ww = ImGui.GetWindowSize(ctx)
-    ImGui.DrawList_AddLine(ImGui.GetWindowDrawList(ctx), wx, wy + 0.5, wx + ww, wy + 0.5,
-      ImGui.GetColor(ctx, ImGui.Col_Separator), 1)
+
     local x0, y0 = ImGui.GetCursorScreenPos(ctx)
     local w, h = ImGui.GetContentRegionAvail(ctx)
     w, h = math.max(w, 40), math.max(h, 30)
@@ -2043,6 +2112,12 @@ local function frame()
       draw_settings()
       ImGui.EndPopup(ctx)
     end
+    -- Replace the content clip for the window outline only.
+    local wx, wy = ImGui.GetWindowPos(ctx)
+    local ww, wh = ImGui.GetWindowSize(ctx)
+    ImGui.DrawList_PushClipRect(dl, wx, wy, wx + ww, wy + wh, false)
+    ImGui.DrawList_AddRect(dl, wx, wy, wx + ww, wy + wh, ImGui.GetColor(ctx, ImGui.Col_Separator), 0, 0, 1)
+    ImGui.DrawList_PopClipRect(dl)
     ImGui.End(ctx)
   end
   draw_drag_overlay()
