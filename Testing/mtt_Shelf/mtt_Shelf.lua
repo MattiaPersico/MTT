@@ -54,6 +54,20 @@ local open_missing_popup = false
 local missing_link_fav = nil      -- il favorite (tabella, non indice) col percorso mancante
 local missing_target_input = ""
 
+-- Folder: bottone che apre una cartella locale con Finder/Explorer. Popup
+-- "Folder" per aggiungerne uno; popup "Missing folder" se la cartella non è
+-- più una cartella. Nel file dei favorites e nei preset il folder usa il tag
+-- D (D||target|name), stesso formato dei link ma il click apre la cartella
+-- invece che il file con l'app predefinita.
+local open_folder_popup = false
+local folder_target_input = ""
+local folder_name_input = ""
+local folder_error = nil
+local open_missing_folder_popup = false
+local missing_folder_fav = nil    -- il favorite (tabella, non indice) col percorso mancante
+local missing_folder_target_input = ""
+local missing_folder_error = nil
+
 -- Menu look: the shelf's popups (Fx, Preset, Link, Missing link) take the look
 -- of FMOD Sync Mini and mtt_dock docked next to it: square corners, sans-serif
 -- 13, their spacing, mtt_FmodSync's palette with the orange accent, and the
@@ -141,8 +155,8 @@ local hovered_favorite_idx = -1  -- indice del button hoverato (frame precedente
 local current_hovered_idx = -1   -- indice del button attualmente hoverato (frame corrente)
 local pressed_favorite_idx = -1  -- indice del button premuto (frame precedente, per il feedback di pressione)
 local current_pressed_idx = -1   -- indice del button attualmente premuto (frame corrente)
-local hovered_upper_btn = 0      -- Action/Fx/Preset hoverato (frame precedente, testo più chiaro)
-local current_upper_btn = 0      -- Action/Fx/Preset/Link hoverato (frame corrente); 0=nessuno, 1=Action 2=Fx 3=Preset 4=Link
+local hovered_upper_btn = 0      -- Action/Fx/Link/Folder/Preset hoverato (frame precedente, testo più chiaro)
+local current_upper_btn = 0      -- Action/Fx/Link/Folder/Preset hoverato (frame corrente); 0=nessuno, 1=Action 2=Fx 3=Preset 4=Link 5=Folder
 local isDraggingFx = false       -- un favorite FX è trattenuto (drag in corso)
 local draggedFx = nil            -- favorite in corso di drag
 local DRAG_PREVIEW_OFFSET_Y = 20 -- preview sotto il cursore: tiene il puntatore fuori dalla finestra
@@ -354,6 +368,18 @@ function format_link_line(fav)
     return "L||" .. (fav.target:gsub("|", "%%7C")) .. "|" .. fav.name .. "\n"
 end
 
+-- Folder fields: same layout as the link line, different tag (D||<path>|<name>).
+function parse_folder_line(part3, name_val)
+    if not part3 or part3 == "" or not name_val then
+        return nil
+    end
+    return {type = "folder", target = (part3:gsub("%%7C", "|"):gsub("%%25", "%%")), name = name_val}
+end
+
+function format_folder_line(fav)
+    return "D||" .. (fav.target:gsub("%%", "%%25"):gsub("|", "%%7C")) .. "|" .. fav.name .. "\n"
+end
+
 -- Un URL (schema://... o mailto:) si apre nel browser; tutto il resto è un
 -- percorso locale (file o cartella), aperto con l'app predefinita.
 function is_url(target)
@@ -392,6 +418,30 @@ function link_exists(path)
     return reaper.EnumerateFiles(path, 0) ~= nil or reaper.EnumerateSubdirectories(path, 0) ~= nil
 end
 
+-- Controlla il tipo, non il contenuto: anche una directory vuota è valida.
+function is_folder(path)
+    if path == "" or is_url(path) then
+        return false, "Enter a local folder path."
+    end
+    if not reaper.APIExists("JS_File_Stat") then
+        return false, "Install js_ReaScriptAPI to check the folder path."
+    end
+    local retval, _, _, _, _, _, _, _, mode = reaper.JS_File_Stat(path)
+    if retval ~= 0 or not mode or (mode & 0xF000) ~= 0x4000 then
+        return false, "The path is not an existing folder."
+    end
+    return true
+end
+
+local function launch_folder(path)
+    if not reaper.APIExists("CF_ShellExecute") then
+        return "Install SWS to open folders."
+    end
+    if not reaper.CF_ShellExecute(path) then
+        return "Could not open the folder (CF_ShellExecute failed)."
+    end
+end
+
 -- Nome di default del bottone: l'host per un URL (senza "www."), il nome del
 -- file senza estensione (o della cartella) per un percorso locale.
 function default_link_name(target)
@@ -410,6 +460,12 @@ function default_link_name(target)
     return stem
 end
 
+-- Nome di default di un folder: il basename letterale, punti conservati
+-- ("my.folder" resta "my.folder", niente rimozione dell'estensione).
+function default_folder_name(target)
+    return target:match("([^/\\]+)[/\\]*$") or target
+end
+
 function add_link_favorite(target, name)
     target = clean_link_target(target)
     if target == "" or has_favorite(favorites, "link", target) then
@@ -420,6 +476,22 @@ function add_link_favorite(target, name)
         name = default_link_name(target)
     end
     table.insert(favorites, {type = "link", target = target, name = name})
+    save_favorites()
+end
+
+-- Come add_link_favorite, per il tipo "folder": il target è una cartella
+-- (default name = basename letterale, punti conservati), aperta con
+-- Finder/Explorer (vedi open_folder).
+function add_folder_favorite(target, name)
+    target = clean_link_target(target)
+    if target == "" or has_favorite(favorites, "folder", target) then
+        return
+    end
+    name = (name or ""):match("^%s*(.-)%s*$")
+    if name == "" then
+        name = default_folder_name(target)
+    end
+    table.insert(favorites, {type = "folder", target = target, name = name})
     save_favorites()
 end
 
@@ -448,11 +520,13 @@ function browse_link_file(initial_dir)
     end
 end
 
-function browse_link_folder(initial_dir)
+-- Dialogo di scelta cartella; nil se js_ReaScriptAPI manca (il chiamante
+-- disabilita il pulsante e spiega perché, vedi draw_folder_target_field).
+function browse_folder(title, initial_dir)
     if not reaper.APIExists("JS_Dialog_BrowseForFolder") then
-        return
+        return nil
     end
-    local ok, path = reaper.JS_Dialog_BrowseForFolder("Link a folder", initial_dir or "")
+    local ok, path = reaper.JS_Dialog_BrowseForFolder(title, initial_dir or "")
     if ok == 1 and path ~= "" then
         return path
     end
@@ -472,15 +546,51 @@ function draw_link_target_field(id, value, initial_dir)
     if reaper.APIExists("JS_Dialog_BrowseForFolder") then
         reaper.ImGui_SameLine(ctx)
         if reaper.ImGui_Button(ctx, "Folder...##" .. id) then
-            buf = browse_link_folder(initial_dir) or buf
+            buf = browse_folder("Link a folder", initial_dir) or buf
         end
         menu_tip("Pick a folder.")
     end
     return buf
 end
 
+-- Row "Folder" (path) + Browse... under it, shared by the Folder and Missing
+-- folder popups: returns the updated value of the field. Senza
+-- JS_Dialog_BrowseForFolder il Browse è disabilitato con il motivo nel tooltip.
+function draw_folder_target_field(id, value, initial_dir)
+    menu_label("Folder", "A folder on this computer. The button opens it with Finder or Explorer.")
+    reaper.ImGui_SetNextItemWidth(ctx, MENU_FIELD_W)
+    local _, buf = reaper.ImGui_InputTextWithHint(ctx, "##" .. id, "Folder path", value)
+    reaper.ImGui_SetCursorPosX(ctx, MENU_LABEL_W)
+    local has_browse = reaper.APIExists("JS_Dialog_BrowseForFolder")
+    reaper.ImGui_BeginDisabled(ctx, not has_browse)
+    if reaper.ImGui_Button(ctx, "Browse...##" .. id) then
+        buf = browse_folder("Scegli la cartella", initial_dir) or buf
+    end
+    reaper.ImGui_EndDisabled(ctx)
+    if has_browse then
+        menu_tip("Pick a folder.")
+    else
+        menu_tip("Folder picker unavailable: install js_ReaScriptAPI (ReaPack: ReaTeam Extensions). Type the path instead.")
+    end
+    return buf
+end
+
 function parent_dir(path)
     return path:match("^(.*)[/\\][^/\\]*$") or ""
+end
+
+-- Verifica al click, prima di passare il percorso a Finder/Explorer.
+function open_folder(fav)
+    local valid, err = is_folder(fav.target)
+    if valid then
+        err = launch_folder(fav.target)
+    end
+    if err then
+        missing_folder_fav = fav
+        missing_folder_target_input = fav.target
+        missing_folder_error = err
+        open_missing_folder_popup = true
+    end
 end
 
 function load_favorites()
@@ -505,8 +615,8 @@ function load_favorites()
             goto continue
         end
 
-        -- Try new format first: A|id|named|name  OR  F||ident|name  OR  L||target|name
-        local fav_type, part2, part3, name_val = line:match("^([AFL])|([^|]*)|([^|]*)|(.+)$")
+        -- Try new format first: A|id|named|name  OR  F||ident|name  OR  L||target|name  OR  D||target|name
+        local fav_type, part2, part3, name_val = line:match("^([AFLD])|([^|]*)|([^|]*)|(.+)$")
 
         if fav_type then
             if fav_type == "A" then
@@ -522,6 +632,11 @@ function load_favorites()
                 end
             elseif fav_type == "L" then
                 local fav = parse_link_line(part3, name_val)
+                if fav then
+                    table.insert(favorites, fav)
+                end
+            elseif fav_type == "D" then
+                local fav = parse_folder_line(part3, name_val)
                 if fav then
                     table.insert(favorites, fav)
                 end
@@ -572,6 +687,8 @@ function save_favorites()
             file:write(string.format("F||%s|%s\n", fav.ident, fav.name))
         elseif fav.type == "link" and fav.target and fav.name then
             file:write(format_link_line(fav))
+        elseif fav.type == "folder" and fav.target and fav.name then
+            file:write(format_folder_line(fav))
         end
     end
     file:close()
@@ -647,7 +764,7 @@ function load_presets()
 
         -- Favorite del preset corrente (stesso formato del file dei favorites)
         if current then
-            local fav_type, part2, part3, name_val = line:match("^([AFL])|([^|]*)|([^|]*)|(.+)$")
+            local fav_type, part2, part3, name_val = line:match("^([AFLD])|([^|]*)|([^|]*)|(.+)$")
             if fav_type == "A" then
                 local fav = parse_action_line(part2, part3, name_val)
                 if fav then
@@ -660,6 +777,11 @@ function load_presets()
                 end
             elseif fav_type == "L" then
                 local fav = parse_link_line(part3, name_val)
+                if fav then
+                    table.insert(presets[current], fav)
+                end
+            elseif fav_type == "D" then
+                local fav = parse_folder_line(part3, name_val)
                 if fav then
                     table.insert(presets[current], fav)
                 end
@@ -698,6 +820,8 @@ function save_presets_file()
                 file:write(string.format("F||%s|%s\n", fav.ident, fav.name))
             elseif fav.type == "link" and fav.target and fav.name then
                 file:write(format_link_line(fav))
+            elseif fav.type == "folder" and fav.target and fav.name then
+                file:write(format_folder_line(fav))
             end
         end
     end
@@ -719,7 +843,7 @@ function save_current_as_preset(name)
     for _, fav in ipairs(favorites) do
         table.insert(copy, {type = fav.type, id = fav.id, named = fav.named, ident = fav.ident, target = fav.target, name = fav.name})
     end
-
+    -- I folder viaggiano nel preset con lo stesso formato dei link (D||target|name).
     local is_new = not has_preset(name)
     presets[name] = copy
     if is_new then
@@ -786,12 +910,117 @@ end
 -- Il prefisso di formato viene stratto solo se riconosciuto (le versioni "i" seguono
 -- la base); se non è riconosciuto il nome resta con il prefix. Il suffisso tra
 -- parentesi viene stratto sempre, quando presente ("Synth1" -> "Synth1").
+local function take_fx_guids(take)
+    local guids = {}
+    for fx = 0, reaper.TakeFX_GetCount(take) - 1 do
+        guids[#guids + 1] = reaper.TakeFX_GetFXGUID(take, fx)
+    end
+    return table.concat(guids, "\n")
+end
+
+local function remove_render_fx(take, guid, marker)
+    for fx = reaper.TakeFX_GetCount(take) - 1, 0, -1 do
+        local ok, name = reaper.TakeFX_GetNamedConfigParm(take, fx, "renamed_name")
+        if reaper.TakeFX_GetFXGUID(take, fx) == guid or (ok and name == marker) then
+            if not reaper.TakeFX_Delete(take, fx) then return false end
+        end
+    end
+    return true
+end
+
+local function render_take_fx(items, fx_ident)
+    local targets = {}
+
+    for _, item in ipairs(items) do
+        local take = reaper.GetActiveTake(item)
+        if take then
+            local source = reaper.GetMediaItemTake_Source(take)
+            targets[#targets + 1] = {
+                item = item, take = take, source = source,
+                takes = reaper.CountTakes(item), chain = take_fx_guids(take),
+            }
+
+        end
+    end
+    if #targets == 0 then
+        reaper.ShowConsoleMsg("Shelf: no active take to render.\n")
+        return
+    end
+
+    local marker = "Shelf render " .. reaper.genGuid("")
+    reaper.Undo_BeginBlock2(0)
+    local changed, failure = false, nil
+    for _, target in ipairs(targets) do
+        local fx = reaper.TakeFX_AddByName(target.take, fx_ident, -1)
+        changed = changed or fx >= 0
+        if fx < 0 then
+            failure = "could not append the FX to the take chain"
+            break
+        end
+        target.fx_guid = reaper.TakeFX_GetFXGUID(target.take, fx)
+        -- Un FX copiato nella nuova take può avere un GUID diverso.
+        if not reaper.TakeFX_SetNamedConfigParm(target.take, fx, "renamed_name", marker) then
+            failure = "could not mark the temporary FX"
+            break
+        end
+    end
+
+    if not failure then
+        -- Gli item senza take non hanno ricevuto l'FX e non devono entrare nel render.
+        for _, item in ipairs(items) do
+            if not reaper.GetActiveTake(item) then reaper.SetMediaItemSelected(item, false) end
+        end
+        local render_preserve_source = 40601 -- Item: Render items to new take (preserve source type)
+        reaper.Main_OnCommand(render_preserve_source, 0)
+
+        for _, target in ipairs(targets) do
+            if not reaper.ValidatePtr2(0, target.item, "MediaItem*")
+                or not reaper.ValidatePtr2(0, target.take, "MediaItem_Take*")
+                or reaper.GetMediaItemTake_Item(target.take) ~= target.item
+                or reaper.CountTakes(target.item) ~= target.takes + 1
+                or reaper.GetMediaItemTake_Source(target.take) ~= target.source then
+                failure = "the render action did not add a new take without replacing the original"
+                break
+            end
+            local rendered = reaper.GetActiveTake(target.item)
+            if not rendered or rendered == target.take
+                or not remove_render_fx(target.take, target.fx_guid, marker)
+                or take_fx_guids(target.take) ~= target.chain
+                or not remove_render_fx(rendered, target.fx_guid, marker) then
+                failure = "could not preserve the original take FX chain or clean up the temporary FX"
+                break
+            end
+        end
+        if not failure then
+            for i = reaper.CountSelectedMediaItems(0) - 1, 0, -1 do
+                reaper.SetMediaItemSelected(reaper.GetSelectedMediaItem(0, i), false)
+            end
+            for _, item in ipairs(items) do reaper.SetMediaItemSelected(item, true) end
+        end
+    end
+
+    local undo_label = failure and ("Shelf: failed FX render — " .. marker) or "Shelf: render FX to new takes"
+    reaper.Undo_EndBlock2(0, undo_label, changed and -1 or 0)
+    if failure then
+        local detail = "."
+        if changed then
+            if reaper.Undo_CanUndo2(0) == undo_label and reaper.Undo_DoUndo2(0) ~= 0 then
+                detail = "; changes undone."
+            else
+                detail = "; automatic rollback failed, check the project."
+            end
+        end
+        reaper.ShowConsoleMsg("Shelf: " .. failure .. detail .. "\n")
+    end
+    if changed then reaper.UpdateArrange() end
+end
+
 -- Inserisce un FX: item selezionati (alla take attiva), in loro assenza le tracce
 -- selezionate; con drop_take (rilascio su un item), un item non selezionato
 -- bersagliato conta da solo; con drop_track (rilascio su una traccia: track
 -- panel o arrange, senza item sotto il cursore) l'FX va nella catena di
 -- quella traccia, ignorando item e tracce selezionati.
-function insert_fx(fx_ident, drop_take, drop_track)
+function insert_fx(fx_ident, drop_take, drop_track, render_to_take)
     -- Drop su una traccia: solo la sua catena, le selezioni sono ignorate
     if drop_track then
         local idx = reaper.TrackFX_AddByName(drop_track, fx_ident, false, -1)
@@ -816,6 +1045,10 @@ function insert_fx(fx_ident, drop_take, drop_track)
     end
 
     if #items > 0 then
+        if render_to_take then
+            render_take_fx(items, fx_ident)
+            return
+        end
         for _, item in ipairs(items) do
             local take = reaper.GetActiveTake(item)
             local idx = reaper.TakeFX_AddByName(take, fx_ident, -1)
@@ -885,7 +1118,7 @@ function has_favorite(fav_list, fav_type, key)
                 if fav.id == key then
                     return true
                 end
-            elseif fav_type == "link" then
+            elseif fav_type == "link" or fav_type == "folder" then
                 if fav.target == key then
                     return true
                 end
@@ -1002,6 +1235,7 @@ function favorite_display_name(fav)
     elseif fav.type == "action" then
         return strip_action_prefix(fav.name)
     end
+    -- Link e folder mostrano il nome così com'è (il target è nel tooltip).
     return fav.name
 end
 
@@ -1084,6 +1318,17 @@ local function draw_palette_ring(ctx, x0, y0, x1, y1, rounding, thickness, t)
     end
 end
 
+local function favorite_click_mode(fav)
+    if reaper.ImGui_IsKeyDown(ctx, reaper.ImGui_Key_LeftAlt()) then return "delete" end
+    if fav.type == "fx" and fav.ident and superKeyString == "Cmd" then
+        local mac_behaviors = reaper.ImGui_GetConfigVar(ctx, reaper.ImGui_ConfigVar_MacOSXBehaviors()) ~= 0
+        local cmd_mod = mac_behaviors and reaper.ImGui_Mod_Ctrl() or reaper.ImGui_Mod_Super()
+        if (reaper.ImGui_GetKeyMods(ctx) & cmd_mod) ~= 0 and reaper.CountSelectedMediaItems(0) > 0 then
+            return "render"
+        end
+    end
+end
+
 function render_favorite_button(i, btn_w, btn_h)
     local fav = favorites[i]
 
@@ -1110,6 +1355,12 @@ function render_favorite_button(i, btn_w, btn_h)
         reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Button(), col_convert(0.1, 0.2, 0.15, 0))
         reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ButtonHovered(), col_convert(0.15, 0.3, 0.2, 0.2))
         reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ButtonActive(), col_convert(0.05, 0.15, 0.1, 0))
+    elseif fav.type == "folder" then
+        -- Bordo colorato, interno trasparente (Folder — Verde chiaro/menta)
+        reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Border(), col_convert(0.4, 0.65, 0.45, 1))
+        reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Button(), col_convert(0.12, 0.22, 0.15, 0))
+        reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ButtonHovered(), col_convert(0.2, 0.35, 0.25, 0.2))
+        reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ButtonActive(), col_convert(0.08, 0.18, 0.12, 0))
     else
         -- Bordo colorato, interno trasparente (Link — Ambra)
         reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Border(), col_convert(0.75, 0.58, 0.3, 1))
@@ -1147,6 +1398,9 @@ function render_favorite_button(i, btn_w, btn_h)
         elseif fav.type == "fx" then
             reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Border(), col_convert(0.45, 0.75, 0.5, 1))
             reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ButtonActive(), col_convert(0.2, 0.4, 0.25, 0.35))
+        elseif fav.type == "folder" then
+            reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Border(), col_convert(0.6, 0.85, 0.65, 1))
+            reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ButtonActive(), col_convert(0.25, 0.45, 0.3, 0.35))
         else
             reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Border(), col_convert(0.95, 0.8, 0.5, 1))
             reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_ButtonActive(), col_convert(0.4, 0.3, 0.15, 0.35))
@@ -1179,7 +1433,7 @@ function render_favorite_button(i, btn_w, btn_h)
     local rect_max_x, rect_max_y = reaper.ImGui_GetItemRectMax(ctx)
 
     -- Link: il bersaglio (URL o percorso) nel tooltip, col ritardo standard
-    if fav.type == "link" then
+    if fav.type == "link" or fav.type == "folder" then
         reaper.ImGui_SetItemTooltip(ctx, fav.target)
     end
 
@@ -1201,20 +1455,25 @@ function render_favorite_button(i, btn_w, btn_h)
         reaper.ImGui_PopFont(ctx)
     end
 
+    local click_mode = (is_hover or clicked) and favorite_click_mode(fav)
     -- L'anelo (spessore = base + extra) è arretrato di metà spessore: sta
     -- dentro al bordo del button, dove stava il vecchio bordo.
     if is_hover then
         local bw = FAV_HOVER_BORDER_BASE + FAV_HOVER_BORDER_EXTRA
         local rounding = reaper.ImGui_GetStyleVar(ctx, reaper.ImGui_StyleVar_FrameRounding())
-        local t = reaper.ImGui_GetTime(ctx) * 2 * math.pi / FAV_HOVER_PALETTE_PERIOD
-        draw_palette_ring(
-            ctx,
-            rect_min_x + bw / 2, rect_min_y + bw / 2,
-            rect_max_x - bw / 2, rect_max_y - bw / 2,
-            math.max(0, rounding - bw / 2),
-            bw,
-            t
-        )
+        local x0, y0 = rect_min_x + bw / 2, rect_min_y + bw / 2
+        local x1, y1 = rect_max_x - bw / 2, rect_max_y - bw / 2
+        rounding = math.max(0, rounding - bw / 2)
+        if click_mode == "delete" or click_mode == "render" then
+            if click_mode == "delete" or reaper.ImGui_GetTime(ctx) % 0.4 < 0.2 then
+                local color = click_mode == "delete" and col_convert(1, 0, 0, 1) or col_convert(1, 1, 1, 1)
+                local dl = reaper.ImGui_GetWindowDrawList(ctx)
+                reaper.ImGui_DrawList_AddRect(dl, x0, y0, x1, y1, color, rounding, 0, bw)
+            end
+        else
+            local t = reaper.ImGui_GetTime(ctx) * 2 * math.pi / FAV_HOVER_PALETTE_PERIOD
+            draw_palette_ring(ctx, x0, y0, x1, y1, rounding, bw, t)
+        end
     end
 
     -- Drag and Drop per gli FX: la preview è render_fx_drag_preview (finestra
@@ -1230,9 +1489,7 @@ function render_favorite_button(i, btn_w, btn_h)
     end
 
     if clicked then
-        local is_alt = reaper.ImGui_IsKeyDown(ctx, reaper.ImGui_Key_LeftAlt())
-
-        if is_alt then
+        if click_mode == "delete" then
             table.insert(hasToBeRemoved, i)
             else
                 if fav.type == "action" then
@@ -1243,9 +1500,11 @@ function render_favorite_button(i, btn_w, btn_h)
                         reaper.defer(function() reaper.Main_OnCommand(cmd, -1) end)
                     end
                 elseif fav.type == "fx" and fav.ident then
-                    insert_fx(fav.ident)
+                    insert_fx(fav.ident, nil, nil, click_mode == "render")
                 elseif fav.type == "link" and fav.target then
                     open_link(fav)
+                elseif fav.type == "folder" and fav.target then
+                    open_folder(fav)
                 end
             end
         end
@@ -1291,10 +1550,10 @@ function onExit()
     SetButtonState(0)
 end
 
--- Bottone "solo testo" della riga superiore (Action/Fx/Preset): il label si
+-- Bottone "solo testo" della riga superiore (Action/Fx/Link/Folder/Preset): il label si
 -- illumina all'hover, con lo stesso schema a due frame dei favorite
 -- (hovered_upper_btn = frame precedente, current_upper_btn = frame corrente).
--- idx: 1=Action 2=Fx 3=Preset 4=Link. Sfondo e bordo già trasparenti dal chiamante.
+-- idx: 1=Action 2=Fx 3=Preset 4=Link 5=Folder. Sfondo e bordo già trasparenti dal chiamante.
 local function draw_upper_text_button(label, idx)
     -- Il testo del tema è già bianco pieno: per far "crescere" la luminosità
     -- all'hover si abbassa quella a riposo (grigio) e si torna a bianco sotto il cursore.
@@ -1312,12 +1571,16 @@ local function draw_upper_text_button(label, idx)
     return clicked
 end
 
--- Barra di controllo fissa in cima alla finestra, tra due linee grigie: la
--- label "Add:" + i bottoni Action/Fx/Link a sinistra (per aggiungere favorite) e
--- Preset allineato al bordo destro, tenuti separati dai bottoni del scaffale.
+-- Barra di controllo in cima alla finestra, separata dai favorite: la
+-- label "Add:" + i bottoni Action/Fx/Link/Folder/Preset a sinistra (per
+-- aggiungere favorite) e Preset allineato al bordo destro, tenuti separati
+-- dai bottoni del scaffale.
 function draw_action_fx_buttons()
-    -- Linea grigia sopra la riga (colore da ImGui_Col_Separator)
+    -- Keep the separator's layout spacing without drawing an inner top line.
+    local separator = reaper.ImGui_Col_Separator()
+    reaper.ImGui_PushStyleColor(ctx, separator, 0)
     reaper.ImGui_Separator(ctx)
+    reaper.ImGui_PopStyleColor(ctx)
 
     -- Padding orizzontale ridotto solo per i bottoni della riga: la distanza
     -- visibile tra due bottoni è 2 * FramePadding.x, quindi li avvicina.
@@ -1362,6 +1625,18 @@ function draw_action_fx_buttons()
         link_name_input = ""
     end
 
+    reaper.ImGui_SameLine(ctx, 0, UPPER_BTN_SP_X)
+
+    -- Apre il popup Folder (flag consumato in main_loop, a livello window)
+    if draw_upper_text_button("Folder", 5) then
+        open_folder_popup = true
+        folder_target_input = ""
+        folder_name_input = ""
+        folder_error = nil
+    end
+
+    reaper.ImGui_SameLine(ctx, 0, UPPER_BTN_SP_X)
+
     -- Preset allineato al bordo destro della regione di contenuto:
     -- posizione X assoluta = (largo finestra - padding finestra) - larghezza bottone - margine.
     local win_w = reaper.ImGui_GetWindowSize(ctx)
@@ -1369,7 +1644,10 @@ function draw_action_fx_buttons()
     local fp_x = reaper.ImGui_GetStyleVar(ctx, reaper.ImGui_StyleVar_FramePadding())
     local preset_w = reaper.ImGui_CalcTextSize(ctx, "Preset") + fp_x * 2
     local preset_x = (win_w - win_pad_x) - preset_w - 2
-    reaper.ImGui_SameLine(ctx, preset_x, 0)
+    if preset_x < reaper.ImGui_GetCursorPosX(ctx) then
+        reaper.ImGui_NewLine(ctx)
+    end
+    reaper.ImGui_SetCursorPosX(ctx, math.max(preset_x, reaper.ImGui_GetCursorPosX(ctx)))
 
     -- Apre il menu preset (flag consumato in main_loop, a livello window)
     if draw_upper_text_button("Preset", 3) then
@@ -1384,8 +1662,12 @@ function draw_action_fx_buttons()
 
     reaper.ImGui_PopStyleVar(ctx)
 
-    -- Linea grigia sotto la riga (colore da ImGui_Col_Separator)
+    -- Reserve the original spacing; capture Y after Preset, which can wrap.
+    local _, separator_y = reaper.ImGui_GetCursorScreenPos(ctx)
+    reaper.ImGui_PushStyleColor(ctx, separator, 0)
     reaper.ImGui_Separator(ctx)
+    reaper.ImGui_PopStyleColor(ctx)
+    return math.floor(separator_y)
 end
 
 -- I favorite scorrono su righe che si riempono fino alla larghezza
@@ -1728,6 +2010,112 @@ function draw_file_drop_target()
     end
 end
 
+-- Folder popup (adding) and Missing folder modal (local path gone): opened at
+-- window level as the FX and Preset popups, inside push_menu_style.
+function draw_folder_popups()
+    if open_folder_popup then
+        reaper.ImGui_OpenPopup(ctx, "##FolderPopup")
+        open_folder_popup = false
+    end
+
+    if reaper.ImGui_BeginPopup(ctx, "##FolderPopup") then
+        reaper.ImGui_SeparatorText(ctx, "Add a folder")
+        if reaper.ImGui_IsWindowAppearing(ctx) then
+            reaper.ImGui_SetKeyboardFocusHere(ctx, 0)
+        end
+        folder_target_input = draw_folder_target_field("folder_target", folder_target_input, reaper.GetProjectPath())
+
+        menu_label("Name", "The text of the button. Empty: the folder name.")
+        reaper.ImGui_SetNextItemWidth(ctx, MENU_FIELD_W)
+        local _, name_buf = reaper.ImGui_InputTextWithHint(ctx, "##folder_name", "from the folder", folder_name_input)
+        folder_name_input = name_buf
+
+        reaper.ImGui_Spacing(ctx)
+        reaper.ImGui_SetCursorPosX(ctx, MENU_LABEL_W)
+        if menu_accent_button("Add") then
+            local valid, err = is_folder(clean_link_target(folder_target_input))
+            folder_error = err
+            if valid then
+                add_folder_favorite(folder_target_input, folder_name_input)
+                reaper.ImGui_CloseCurrentPopup(ctx)
+            end
+        end
+        reaper.ImGui_SameLine(ctx)
+        if reaper.ImGui_Button(ctx, "Cancel##folder") or reaper.ImGui_IsKeyPressed(ctx, reaper.ImGui_Key_Escape()) then
+            reaper.ImGui_CloseCurrentPopup(ctx)
+        end
+        if folder_error then
+            reaper.ImGui_Text(ctx, folder_error)
+        end
+
+        reaper.ImGui_EndPopup(ctx)
+    end
+
+    if open_missing_folder_popup then
+        reaper.ImGui_OpenPopup(ctx, "Missing folder##shelf_missing_folder")
+        open_missing_folder_popup = false
+    end
+
+    if reaper.ImGui_BeginPopupModal(ctx, "Missing folder##shelf_missing_folder", nil, reaper.ImGui_WindowFlags_AlwaysAutoResize()) then
+        -- The favorite is looked up by reference: if it was removed meanwhile
+        -- or the project changed (list reloaded), the modal closes.
+        local idx = nil
+        for i, fav in ipairs(favorites) do
+            if fav == missing_folder_fav then
+                idx = i
+                break
+            end
+        end
+
+        if not idx then
+            missing_folder_fav = nil
+            reaper.ImGui_CloseCurrentPopup(ctx)
+        else
+            local fav = missing_folder_fav
+            reaper.ImGui_PushTextWrapPos(ctx, MENU_LABEL_W + MENU_FIELD_W)
+            reaper.ImGui_Text(ctx, string.format('Could not open "%s":', fav.name))
+            reaper.ImGui_TextDisabled(ctx, fav.target)
+            reaper.ImGui_PopTextWrapPos(ctx)
+            reaper.ImGui_Spacing(ctx)
+
+            missing_folder_target_input = draw_folder_target_field("missing_folder_target", missing_folder_target_input, parent_dir(fav.target))
+
+            reaper.ImGui_Spacing(ctx)
+            reaper.ImGui_SetCursorPosX(ctx, MENU_LABEL_W)
+            if menu_accent_button("Save and open") then
+                local new_target = clean_link_target(missing_folder_target_input)
+                local valid, err = is_folder(new_target)
+                if valid then
+                    fav.target = new_target
+                    save_favorites()
+                    err = launch_folder(new_target)
+                end
+                missing_folder_error = err
+                if not err then
+                    missing_folder_fav = nil
+                    reaper.ImGui_CloseCurrentPopup(ctx)
+                end
+            end
+            reaper.ImGui_SameLine(ctx)
+            if reaper.ImGui_Button(ctx, "Remove from shelf") then
+                remove_favorite(idx)
+                missing_folder_fav = nil
+                reaper.ImGui_CloseCurrentPopup(ctx)
+            end
+            reaper.ImGui_SameLine(ctx)
+            if reaper.ImGui_Button(ctx, "Cancel##missing_folder") or reaper.ImGui_IsKeyPressed(ctx, reaper.ImGui_Key_Escape()) then
+                missing_folder_fav = nil
+                reaper.ImGui_CloseCurrentPopup(ctx)
+            end
+            if missing_folder_error then
+                reaper.ImGui_Text(ctx, missing_folder_error)
+            end
+        end
+
+        reaper.ImGui_EndPopup(ctx)
+    end
+end
+
 -- Link popup (adding) and Missing link modal (local path gone): opened at
 -- window level as the FX and Preset popups, inside push_menu_style.
 function draw_link_popups()
@@ -1884,7 +2272,7 @@ function main_loop()
             reaper.ImGui_Dummy(ctx, 1, 1)
         end
 
-        draw_action_fx_buttons()
+        local separator_y = draw_action_fx_buttons()
         reset_upper_hover()
 
         if docked then
@@ -1978,6 +2366,8 @@ function main_loop()
                 end
             end
         end
+
+        local separator_col = reaper.ImGui_GetColor(ctx, reaper.ImGui_Col_Separator())
 
         -- Menu look for every popup below (Fx, Preset, Link, Missing link):
         -- pushed before their Begin, popped after the last End.
@@ -2114,6 +2504,34 @@ function main_loop()
         end
 
         draw_link_popups()
+        draw_folder_popups()
+
+        local wx, wy = reaper.ImGui_GetWindowPos(ctx)
+        local ww, wh = reaper.ImGui_GetWindowSize(ctx)
+        local left, top = math.ceil(wx) + 1, math.ceil(wy)
+        local right, bottom = math.floor(wx + ww), math.floor(wy + wh)
+        if right - left >= 2 and bottom - top >= 2 then
+            local dl = reaper.ImGui_GetWindowDrawList(ctx)
+            local border_col = reaper.ImGui_GetColor(ctx, reaper.ImGui_Col_Separator())
+            -- Probe above and below the pixel in the current content clip before
+            -- widening it, so a scrolled separator cannot paint over the title.
+            local show_separator = separator_y > top and separator_y + 1 < bottom
+                and reaper.ImGui_IsRectVisibleEx(ctx, left, separator_y - 1, right, separator_y)
+                and reaper.ImGui_IsRectVisibleEx(ctx, left, separator_y + 1, right, separator_y + 2)
+            reaper.ImGui_DrawList_PushClipRect(dl, wx, wy, wx + ww, wy + wh, false)
+            if show_separator then
+                reaper.ImGui_DrawList_AddRectFilled(dl, left + 1, separator_y, right - 1, separator_y + 1, separator_col)
+            end
+            -- Use disjoint pixel strips: the left edge survives a one-pixel
+            -- crop without a second stroke, and corners are drawn only once.
+            reaper.ImGui_DrawList_AddRectFilled(dl, left, top, right, top + 1, border_col)
+            reaper.ImGui_DrawList_AddRectFilled(dl, left, bottom - 1, right, bottom, border_col)
+            if bottom - top > 2 then
+                reaper.ImGui_DrawList_AddRectFilled(dl, left, top + 1, left + 1, bottom - 1, border_col)
+                reaper.ImGui_DrawList_AddRectFilled(dl, right - 1, top + 1, right, bottom - 1, border_col)
+            end
+            reaper.ImGui_DrawList_PopClipRect(dl)
+        end
 
         pop_menu_style()
 
@@ -2145,7 +2563,7 @@ function main_loop()
     -- main_loop, e l'hover che conta è quello sincronizzato.
     local cursor = reaper.ImGui_MouseCursor_Arrow()
     local hovered_fav = favorites[hovered_favorite_idx]
-    if isDraggingFx or (hovered_fav and (hovered_fav.type == "fx" or hovered_fav.type == "link")) then
+    if isDraggingFx or (hovered_fav and (hovered_fav.type == "fx" or hovered_fav.type == "link" or hovered_fav.type == "folder")) then
         cursor = reaper.ImGui_MouseCursor_Hand()
     end
     reaper.ImGui_SetMouseCursor(ctx, cursor)
