@@ -1,0 +1,6 @@
+# mtt_Recorder — where we left off
+
+updated: 2026-12-11
+- Done: Replaced the top line with a 1 px separator-color outline around the main window. Added a fixed 20 Hz input DC blocker with independent channel state, shared by the gate, meter, capture buffer, and pre-roll. Listening and export read the stored frames without another filter pass. Bumped the Lua and JSFX protocol to 2 so existing protocol-1 instances offer the manual Update recorder action; replacement clears the buffer.
+- Not done: Nothing requested is missing.
+- Waiting on: The user's REAPER check of the outline during resize. The user's first test in REAPER (the JSFX was not compiled outside REAPER): capture track creation and hiding, recording with and without the gate, the ring view and Shift+wheel, listening, drag-out with handles, Cmd+drop at the played position (whether ReaImGui still sees Cmd with the mouse over the arrange), switching project tabs. The DC blocker also needs an in-host mono/stereo capture test with a DC offset on one channel and tone on the other, checking the gate, meter, pre-roll, listening, and exported audio. With a running protocol-1 recorder and a populated buffer, opening the updated Lua script should offer Update recorder without replacing the effect or clearing the buffer; clicking it should install protocol 2, reset the buffer, and remove the update prompt.
