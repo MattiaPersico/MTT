@@ -45,6 +45,8 @@ local RENDER_ACT = 42230 -- File: Render project, using most recent settings, au
 
 local state = {
   rate_ms    = 500,
+  polyphony  = 0,
+  stealing   = 0,     -- 0 = Oldest, 1 = None
   files      = {},    -- ultimo render completo, anche dopo Stop
   gmem_ok    = false,
   previous_gmem = '',
@@ -176,14 +178,41 @@ end
 --------------------------------------------------------------------------------
 
 local function get_selected_items()
-  local items = {}
+  local items, tracks = {}, {}
+  local track_count = 0
   for i = 0, r.CountSelectedMediaItems(0) - 1 do
     local it = r.GetSelectedMediaItem(0, i)
+    local track = r.GetMediaItem_Track(it)
+    if not tracks[track] then
+      tracks[track] = 0
+      track_count = track_count + 1
+    end
     items[#items + 1] = {
+      track    = track,
       handle   = it,
       position = r.GetMediaItemInfo_Value(it, 'D_POSITION'),
       length   = r.GetMediaItemInfo_Value(it, 'D_LENGTH'),
     }
+  end
+  if track_count < 2 then return items end
+
+  for track in pairs(tracks) do
+    local parent = r.GetParentTrack(track)
+    while parent do
+      if tracks[parent] then tracks[parent] = tracks[parent] + 1 end
+      parent = r.GetParentTrack(parent)
+    end
+  end
+
+  -- Filtra solo gli intervalli: il master mix mantiene il routing dei figli.
+  for track, descendants in pairs(tracks) do
+    if descendants == track_count - 1 then
+      local targets = {}
+      for _, item in ipairs(items) do
+        if item.track == track then targets[#targets + 1] = item end
+      end
+      return targets
+    end
   end
   return items
 end
@@ -203,9 +232,13 @@ local function generate_jsfx(paths)
 fh = file_open("%s");
 fh >= 0 ? (
   file_riff(fh, nch, fsr);
-  nch > 0 ? (
+  nch > 0 && fsr > 0 ? (
     avail = file_avail(fh);
-    avail > memtop - ptr ? avail = memtop - ptr;
+    // Un trigger ogni >= 20 ms: riserva spazio per la sovrapposizione
+    // massima del file piu lungo, anche se tutti i trigger scelgono quello.
+    space = memtop - ptr;
+    avail = floor(min(avail, min(space - voice_reserve,
+      (space - 6) / (1 + 3 / (nch * fsr * min_rate_ms / 1000)))) / nch) * nch;
     avail >= nch ? (
       file_mem(fh, ptr, avail);
       base_arr[%d] = ptr;
@@ -213,6 +246,7 @@ fh >= 0 ? (
       sr_arr[%d]   = fsr;
       frm_arr[%d]  = floor(avail / nch);
       ptr += avail;
+      voice_reserve = max(voice_reserve, 3 * (ceil(avail / (nch * fsr * min_rate_ms / 1000)) + 1));
     );
   );
   file_close(fh);
@@ -231,15 +265,28 @@ out_pin:Right
 @init
 N = %d;
 
-// layout memoria: 6 array da 256 slot, poi i campioni audio
+// 5 array da 256 slot, campioni in crescita verso l'alto;
+// record voce [next, source, position] in crescita da memtop verso il basso.
 base_arr = 0;
 nch_arr  = 256;
 sr_arr   = 512;
 frm_arr  = 768;
-pos_arr  = 1024;
-order    = 1280;
-ptr      = 2048;
+order    = 1024;
+ptr      = 1280;
 memtop   = __memtop();
+min_rate_ms = 20;
+voice_reserve = 0;
+voice_top = memtop;
+head = tail = free_voice = active = 0;
+
+function release_voice(v, prev) local(next_voice) (
+  next_voice = v[0];
+  prev ? prev[0] = next_voice : head = next_voice;
+  v == tail ? tail = prev;
+  v[0] = free_voice;
+  free_voice = v;
+  active -= 1;
+);
 
 i = 0;
 loop(N,
@@ -247,7 +294,7 @@ loop(N,
   nch_arr[i]  = 0;
   sr_arr[i]   = srate;
   frm_arr[i]  = 0;
-  pos_arr[i]  = -1;   // -1 = non in riproduzione
+
   order[i]    = i;
   i += 1;
 );
@@ -261,9 +308,15 @@ rate_smp    = srate / 2;
 @block
 // gmem[0] e' il rate in ms scritto dallo script Lua
 rate_ms = gmem[0];
-rate_ms < 20    ? rate_ms = 20;
+rate_ms < min_rate_ms ? rate_ms = min_rate_ms;
 rate_ms > 10000 ? rate_ms = 10000;
 rate_smp = rate_ms * srate / 1000;
+polyphony = gmem[1] | 0;
+stealing = gmem[2];
+// Un limite abbassato vale subito: conserva le voci piu recenti.
+polyphony > 0 ? (
+  while (active > polyphony) (release_voice(head, 0););
+);
 
 @sample
 timer_cnt += 1;
@@ -271,7 +324,24 @@ timer_cnt >= rate_smp ? (
   timer_cnt = 0;
   N > 0 ? (
     cur = order[shuffle_pos];
-    frm_arr[cur] > 0 ? pos_arr[cur] = 0;
+    frm_arr[cur] > 0 ? (
+      polyphony > 0 && active >= polyphony && stealing == 0 ? release_voice(head, 0);
+      (polyphony == 0 || active < polyphony) ? (
+        free_voice ? (
+          v = free_voice;
+          free_voice = v[0];
+        ) : (
+          voice_top -= 3;
+          v = voice_top;
+        );
+        v[0] = 0;
+        v[1] = cur;
+        v[2] = 0;
+        tail ? tail[0] = v : head = v;
+        tail = v;
+        active += 1;
+      );
+    );
     shuffle_pos += 1;
     shuffle_pos >= N ? (
       shuffle_pos = 0;
@@ -286,11 +356,13 @@ timer_cnt >= rate_smp ? (
   );
 );
 
-// somma di tutte le voci attive
-i = 0;
-loop(N,
-  p = pos_arr[i];
-  p >= 0 ? (
+// Visita solo le voci attive, dalla piu vecchia alla piu recente.
+v = head;
+prev = 0;
+while (v) (
+    next_v = v[0];
+    i = v[1];
+    p = v[2];
     b  = base_arr[i];
     nc = nch_arr[i];
     fr = frm_arr[i];
@@ -309,10 +381,11 @@ loop(N,
     spl0 += lv;
     spl1 += rv;
     p += sr_arr[i] / srate;   // resampling lineare se sr file != sr progetto
-    p >= fr ? p = -1;
-    pos_arr[i] = p;
-  );
-  i += 1;
+    p >= fr ? release_voice(v, prev) : (
+      v[2] = p;
+      prev = v;
+    );
+    v = next_v;
 );
 ]]):format(JSFX_DESC, GMEM_NAME, n, table.concat(loads, '\n'))
 end
@@ -337,6 +410,8 @@ local function install_jsfx(src)
   state.previous_gmem = r.gmem_attach(GMEM_NAME) or ''
   state.gmem_ok = true
   r.gmem_write(0, state.rate_ms)
+  r.gmem_write(1, state.polyphony)
+  r.gmem_write(2, state.stealing)
   return true
 end
 
@@ -473,6 +548,18 @@ local function draw()
     if state.gmem_ok then r.gmem_write(0, state.rate_ms) end
   end
 
+  local pv, polyphony = ImGui.SliderInt(ctx, 'Polyphony (0 = unlimited)', state.polyphony, 0, 10)
+  if pv then
+    state.polyphony = math.max(0, math.min(10, polyphony))
+    if state.gmem_ok then r.gmem_write(1, state.polyphony) end
+  end
+
+  local sv, stealing = ImGui.Combo(ctx, 'Voice stealing', state.stealing, 'Oldest\0None\0')
+  if sv then
+    state.stealing = stealing
+    if state.gmem_ok then r.gmem_write(2, state.stealing) end
+  end
+
   -- Stato
   local status
   if rs.phase == 'rendering' then
@@ -517,7 +604,7 @@ local function loop()
   check_render()
 
   apply_style()   -- push prima di Begin (cosi copre anche la title bar)
-  ImGui.SetNextWindowSize(ctx, 420, 170, ImGui.Cond_FirstUseEver)
+  ImGui.SetNextWindowSize(ctx, 420, 220, ImGui.Cond_FirstUseEver)
   local visible, open = ImGui.Begin(ctx, 'SFX Preview', true)
   if visible then
     draw()
