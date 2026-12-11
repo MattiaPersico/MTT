@@ -1,0 +1,377 @@
+# mtt_ArtificialVoiceTool - acting dataset for an RVC voice (English, original text).
+#
+# Used by "Make an RVC voice" (Train): every line is spoken in the chosen voice,
+# in the acting style of its tag, and the result trains the RVC voice.
+#
+#   style <id> | <acting instruction, sent with the fixed voice WAV> | <legacy Qwen sample>
+#   [<id>] a line in that style
+#   [<id>]* a reaction (grunt, gasp, laugh...): replaced by recorded performances in guide mode
+#
+# VoxCPM2 uses the selected take itself, not a style-specific sample, as its reference.
+
+style neutral | speaking in a calm, clear, neutral tone | The library closes at nine, but the reading room upstairs stays open until midnight on weekdays.
+style conversation | speaking casually and warmly, like chatting with a friend | Honestly, I didn't expect you to come back so soon, but I'm really glad you did. Sit down, I'll make some tea.
+style narration | narrating a story in a measured, expressive storytelling voice | Long before the towers fell, the valley was quiet, and the river carried nothing but snowmelt and the songs of the ferrymen.
+style angry | furious, tense and raising the voice, barely holding back | Don't you dare walk away from me! You lied to all of us, and now you want us to forget it ever happened?
+style shouting | shouting at full power, calling across a battlefield | Fall back to the gate! Everyone, fall back to the gate, now! They're breaking through the east wall!
+style fearful | terrified, breathing fast, the voice shaking with panic | Something's moving in the dark... it's getting closer. Please, we have to go, we have to go right now!
+style sad | grieving, close to tears, the voice breaking | I kept his letters, every single one. I just never thought the last one would be the last one.
+style joyful | delighted and excited, laughing while speaking | We did it! We actually did it! Ha ha, I can't believe it, look at this, it's even better than we hoped!
+style whisper | whispering very quietly, so nobody else can hear | Stay low and don't make a sound. The guard turns every thirty seconds, and the key is on his belt.
+style sarcastic | dry, sarcastic and mocking, with a smirk in the voice | Oh, wonderful. Another brilliant plan that ends with us running away from an explosion. I'm so surprised.
+style exhausted | exhausted and out of breath, panting between words | Just... give me a second. I ran the whole way here... I can't... feel my legs anymore.
+style pain | wounded and in pain, groaning through clenched teeth | Agh... it's my leg. I can't put any weight on it. Just... just leave me here and go.
+style effort | straining with heavy physical effort, grunting while pushing | Hnngh... it's stuck... help me push! Come on... one more time... almost... there!
+
+[neutral] The meeting has been moved to Thursday afternoon, in the small room on the second floor.
+[neutral] Please keep your ticket until the end of the journey; inspectors may ask to see it.
+[neutral] The northern road is closed for repairs, so take the river path instead.
+[neutral] Our records show that the shipment left the harbor on the fourteenth of March.
+[neutral] Turn left after the bridge, and you'll see the inn on your right.
+[neutral] The system will restart in five minutes. Please save your work.
+[neutral] There are three entrances to the old mine, but only one of them is still safe.
+[neutral] I'll need your name, your date of arrival, and the purpose of your visit.
+[neutral] The council meets once a month, usually on the first Monday.
+[neutral] Water boils at a lower temperature when you're high in the mountains.
+[neutral] The archive contains over twelve thousand maps, most of them hand drawn.
+[neutral] Your order will be ready for collection tomorrow morning after ten.
+[neutral] The second key opens the cellar. The third one, nobody remembers.
+[neutral] We have enough supplies for six days, maybe seven if we're careful.
+[neutral] The tide comes in twice a day, and the causeway floods for about three hours.
+[neutral] Access to this level requires clearance from the station commander.
+[neutral] The recipe calls for two cups of flour, a pinch of salt, and a little patience.
+[neutral] This is the last train to the coast tonight. The next one leaves at six.
+[neutral] According to the logbook, the lighthouse keeper left on the twenty-first.
+[neutral] Each crate weighs about forty kilos, so lift them two at a time.
+[neutral] The market opens at dawn and closes when the bells ring at noon.
+[neutral] I checked the readings twice. The pressure is stable for now.
+[neutral] The garden behind the chapel was planted more than two hundred years ago.
+[neutral] Enter the code, wait for the green light, then pull the lever.
+[neutral] There's a spare blanket in the chest at the foot of the bed.
+[neutral] The ferry crosses every hour, weather permitting.
+[neutral] Population: four thousand, two hundred and seventeen. Main export: wool.
+[neutral] He was born in the fishing village of Arnholt and left it at sixteen.
+[neutral] The signal is weak here. Try again from the top of the hill.
+[neutral] Payment is due at the end of each week, in coin or in goods.
+[neutral] The bridge was rebuilt in stone after the flood of the old king's reign.
+[neutral] Our scouts reported movement near the southern ridge at first light.
+[neutral] You'll find the instructions in the blue folder on the desk.
+[neutral] The museum is closed on Mondays and on public holidays.
+[neutral] Three ships arrived this morning; two more are expected by nightfall.
+[neutral] The well in the square is dry, but the one by the mill still works.
+[neutral] Temperature outside: minus twelve degrees. Wind from the north-east.
+[neutral] He keeps the accounts in a small brown book with a broken clasp.
+[neutral] I'm the night clerk. If you need anything, ring the bell twice.
+[neutral] The path splits at the old oak. Stay on the right-hand side.
+[neutral] Sample number forty-two shows no sign of contamination.
+[neutral] The festival lasts four days and ends with a parade along the harbor.
+[neutral] You may enter the vault, but only in the presence of a witness.
+[neutral] The coordinates are fifty-one north, eleven east. Altitude, two thousand meters.
+[neutral] Most travelers stop here for the night before crossing the pass.
+[neutral] The engine needs a new belt and at least two hours of work.
+[neutral] Every apprentice starts in the kitchens. That's simply the rule.
+[neutral] The letter was sealed with green wax and carried no signature.
+[neutral] The clock tower strikes thirteen once a year, on the night of the founding.
+[neutral] I would suggest the second option. It's slower, but much safer.
+[neutral] The lab will be closed for cleaning from noon until three.
+[neutral] Supplies arrive by cart every Tuesday, unless the road is blocked.
+[neutral] This sword belonged to the first captain of the guard.
+[neutral] The test results will be available in about forty-eight hours.
+[neutral] Leave your boots by the door, and hang your coat on the hook.
+[neutral] Is there anything else you'd like me to add to the report?
+[neutral] How many people were on board when the ship left port?
+[neutral] Where exactly did you last see the courier?
+[neutral] Could you repeat the second number, please? The line is noisy.
+[neutral] Which of these two roads leads to the monastery?
+
+[conversation] Hey, you're up early. Couldn't sleep either?
+[conversation] I know, I know, I said I'd fix it yesterday. I'll do it after lunch, promise.
+[conversation] So, what did you think of the new captain? Be honest.
+[conversation] You should try the soup here. It's the only thing they cook properly.
+[conversation] Wait, you've never been to the coast? Not even once?
+[conversation] Look, I'm not saying it's a bad idea. I'm saying it's a risky one.
+[conversation] Thanks for covering for me back there. I owe you one.
+[conversation] Did you hear what happened at the market this morning? Total chaos.
+[conversation] I've been meaning to ask you something, but it's a bit awkward.
+[conversation] Ha, no, that's not what I meant at all. Let me start again.
+[conversation] It's fine, really. Everybody makes mistakes on their first week.
+[conversation] Come on, one more round. I'm sure my luck is about to change.
+[conversation] You look tired. Long day?
+[conversation] I'd love to help, but I've got three deliveries before sunset.
+[conversation] Okay, here's the plan. You talk, I'll listen, and nobody gets hurt.
+[conversation] My grandmother used to say the same thing, word for word.
+[conversation] So that's your famous shortcut? Through a swamp?
+[conversation] Don't worry about the money. Pay me back whenever you can.
+[conversation] I think I left my keys in your bag. Can you check?
+[conversation] You know what? You're right. I was being stubborn.
+[conversation] Hey, nice work today. Seriously, you saved us a lot of trouble.
+[conversation] Mmm, I'm not sure. Let me think about it overnight.
+[conversation] We could take the boat, if you don't mind getting a little wet.
+[conversation] Remember that night on the roof? We talked until sunrise.
+[conversation] Do you want the good news or the bad news first?
+[conversation] Hah, you should've seen his face when the door opened.
+[conversation] I'm going to grab something to eat. Want anything?
+[conversation] Be careful with that one. He talks a lot, but he never pays.
+[conversation] Tell me again how you managed to lose a horse.
+[conversation] It's not much, but it's home. Make yourself comfortable.
+[conversation] Huh. I never noticed that painting before.
+[conversation] Right, let's see what we've got. Rope, a lamp, and half a sandwich.
+[conversation] I'm just saying, if it were me, I'd ask for twice as much.
+[conversation] Oh, hi! Sorry, I didn't see you there.
+[conversation] Yeah, yeah, I heard you the first time.
+[conversation] Listen, whatever happens tomorrow, I'm glad we did this together.
+[conversation] Can you believe it's been five years already?
+[conversation] I'll walk you home. It's late, and the streets are empty.
+[conversation] No rush. Take your time, I'll wait here.
+[conversation] Hmm, smells like rain. We should head back.
+[conversation] You're not going to like this, but I agree with your brother.
+[conversation] Fine, you win. But next time, I choose the place.
+[conversation] Okay, okay, calm down. Tell me what happened, from the beginning.
+[conversation] I didn't say it was easy. I said it was possible.
+[conversation] Well, look who decided to show up.
+[conversation] That's the third time this week. Should I be worried?
+[conversation] Uh, quick question. Which way is north again?
+[conversation] I'll take the first watch. Get some sleep.
+[conversation] Do me a favor and don't tell anyone about this, alright?
+[conversation] See you tomorrow, then. Same place, same time.
+
+[narration] The storm reached the coast just after midnight, and by morning the harbor was unrecognizable.
+[narration] No one in the village spoke of the tower, though everyone could see it from their windows.
+[narration] She walked for three days without seeing another soul, guided only by the stars.
+[narration] The machine had been silent for a century, until the night it began to hum again.
+[narration] In the far north, where the forests end, there is a lake that never freezes.
+[narration] He had promised to return before the first snow. The snow came, and he did not.
+[narration] The city was built on the bones of an older city, and that one on another.
+[narration] At the edge of the map, someone had drawn a small door and written a single word: wait.
+[narration] For a moment, the whole hall fell silent, as if the walls themselves were listening.
+[narration] The crew never learned what the signal meant, only that it came from below.
+[narration] Every winter the wolves came down from the hills, and every winter the gates held.
+[narration] It began, as these things often do, with a letter that should never have been opened.
+[narration] The old soldier counted the steps to the gallows, and found there was one more than he remembered.
+[narration] Beyond the last station, the tracks continued into the desert and simply stopped.
+[narration] They say the bell in the drowned church still rings when a ship is about to sink.
+[narration] By the time the sun rose, the army had vanished, leaving only their fires behind.
+[narration] The child listened to the story every night, and every night it ended differently.
+[narration] Somewhere beneath the station, in a room no one had entered for years, a light turned on.
+[narration] He learned the language of the river people slowly, one word for every scar.
+[narration] The ship's log ended mid-sentence, and the last word was a name.
+[narration] Snow covered the battlefield, and for a while it looked almost peaceful.
+[narration] Three kingdoms claimed the island, but none of them had ever set foot on it.
+[narration] The merchant smiled, and that was the moment she knew he was lying.
+[narration] When the last lamp went out, the forest began to whisper.
+[narration] It was a small town, the kind of place where nothing happens, until it does.
+[narration] The map was wrong. The mountain was not where it should have been.
+[narration] Years later, she would still remember the smell of smoke and oranges.
+[narration] The engineers called it a failure. The villagers called it a miracle.
+[narration] And so the gate was closed, and the key was thrown into the sea.
+[narration] Nobody noticed the stranger at first. That was exactly what he wanted.
+[narration] The war ended on a Tuesday, without ceremony, in a farmhouse kitchen.
+[narration] He climbed the stairs one last time, slowly, counting each one aloud.
+[narration] Under the ice, something enormous turned in its sleep.
+[narration] The letters stopped arriving in spring. No one ever explained why.
+[narration] It was the coldest night in forty years, and the fire would not light.
+[narration] The children found the box on the beach, half buried, still locked.
+[narration] At dawn, the bells of the city rang all at once, and no one knew who had rung them.
+[narration] The road was long, the company was poor, and the weather was worse.
+[narration] She signed the treaty with a steady hand and never looked back.
+[narration] This is how the story of the Ninth Lantern begins.
+
+[angry] Get out. Get out of my house, and don't ever come back!
+[angry] You had one job. One! And you couldn't even do that!
+[angry] How many more people have to die before you listen to me?
+[angry] I trusted you. I trusted you with everything, and you sold us out!
+[angry] Don't touch me. Don't you ever touch me again!
+[angry] Enough! I'm done with your excuses!
+[angry] You think this is a game? People are bleeding out there!
+[angry] Who gave the order? I want a name, and I want it now!
+[angry] I swear, if you say that one more time...
+[angry] That was my brother! My brother!
+[angry] You don't get to decide that. Not anymore.
+[angry] Stop lying! I saw you there with my own eyes!
+[angry] Open the door! Open it, or I'll break it down!
+[angry] This is your fault. All of it. Every single bit of it.
+[angry] Shut up! Just shut up and let me think!
+[angry] You call that a plan? That's a death sentence!
+[angry] I gave you everything, and this is how you repay me?
+[angry] Look at me when I'm talking to you!
+[angry] Grrr... I'm going to tear this place apart.
+[angry]* Grrraagh!
+[angry]* Hrrrgh... no!
+[angry]* Raaah! Damn it!
+
+[shouting] Get down! Everybody get down!
+[shouting] Hold the line! Don't let them through!
+[shouting] Over here! I found something, over here!
+[shouting] Open the gates! Open the gates, now!
+[shouting] Run! Don't look back, just run!
+[shouting] Reload! I need cover on the left!
+[shouting] Can anyone hear me? Hello? Is anyone there?
+[shouting] Fire! Fire in the lower deck!
+[shouting] For the king! Charge!
+[shouting] Medic! We need a medic over here!
+[shouting] Cut the rope! Cut it now, or we all go down!
+[shouting] Incoming! Take cover!
+[shouting] Stop that man! Thief! Stop him!
+[shouting] Push forward! Don't give them an inch!
+[shouting] Clear the road! The horses are coming through!
+[shouting] Retreat! Retreat to the ships!
+[shouting]* Heeyyy! Over heeere!
+[shouting]* Aaaaaaargh!
+[shouting]* Hyaaah!
+[shouting]* Raaaaah! Come on!
+[shouting]* Ha! Hyah! Hah!
+[shouting]* Noooooo!
+
+[fearful] Did you hear that? Something's outside the door.
+[fearful] Please, please don't hurt me. I'll give you anything you want.
+[fearful] It's in the walls... I can hear it moving in the walls.
+[fearful] We're lost, aren't we? We've been walking in circles for hours.
+[fearful] Don't leave me alone here. Please, don't leave me.
+[fearful] The lights are going out. One by one, they're going out.
+[fearful] That wasn't there a minute ago. I swear it wasn't there.
+[fearful] Oh no, oh no, oh no... the bridge is gone.
+[fearful] Who's there? Show yourself!
+[fearful] I can't breathe, I can't... it's too tight in here.
+[fearful] They're coming. I can hear the dogs.
+[fearful] Something grabbed my leg! Something's in the water!
+[fearful] Is it... is it dead? Tell me it's dead.
+[fearful] We shouldn't be here. We should never have come here.
+[fearful] Run... why are you just standing there? Run!
+[fearful] Help! Somebody, please, help us!
+[fearful]* *gasp*... wha... what was that?
+[fearful]* Ah! Ahh!
+[fearful]* Hhh... hhh... hhh...
+[fearful]* No, no, no, no, no!
+[fearful]* Aaaah!
+[fearful]* Eek!
+
+[sad] I should have been there. I should have stopped it.
+[sad] She was only nineteen. She had her whole life ahead of her.
+[sad] It's quiet without him. The whole house is too quiet.
+[sad] I don't know how to tell my mother. I don't know where to start.
+[sad] We buried him under the old tree, where he used to sit.
+[sad] I'm sorry. I'm so sorry. I never meant for any of this to happen.
+[sad] There's nothing left. They burned everything.
+[sad] Some days I still set the table for two.
+[sad] You promised you'd come back. You promised.
+[sad] I can't do this anymore. I'm so tired of losing people.
+[sad] He asked for me at the end, and I wasn't there.
+[sad] Goodbye, old friend. Rest now.
+[sad] I keep thinking that if I'd said something, anything...
+[sad] All those years, and I never told her how proud I was.
+[sad] It doesn't matter now. None of it matters now.
+[sad] Please... just stay with me a little longer.
+[sad] The letters stopped coming, and I knew.
+[sad] I'm fine. Really. I just need a minute.
+[sad]* *sniff*... sorry... *sniff*
+[sad]* Hhh... hah... *sob*
+[sad]* Oh... oh no...
+[sad]* *sob*... why...
+
+[joyful] Yes! Yes, yes, yes! I knew it would work!
+[joyful] Look at you! You've grown so much!
+[joyful] Happy birthday! Surprise!
+[joyful] It's beautiful! Oh, it's absolutely beautiful!
+[joyful] We're rich! Do you see this? We're actually rich!
+[joyful] You came! I can't believe you actually came!
+[joyful] Ha! Did you see that jump? Did you see it?
+[joyful] Best. Day. Ever.
+[joyful] Come here, you! Give me a hug!
+[joyful] Oh, that's wonderful news! Congratulations!
+[joyful] Ha ha, stop, stop, my stomach hurts from laughing!
+[joyful] We won! Ha ha! We won the cup!
+[joyful] The sun's out, the road is clear, and the beer is cold. Perfect.
+[joyful] I passed! I actually passed the exam!
+[joyful] Look, the baby's smiling at you!
+[joyful] Ha! I told you I could do it!
+[joyful]* Ha ha ha ha!
+[joyful]* Hahaha, oh my...
+[joyful]* Woo-hoo!
+[joyful]* Heh heh heh.
+[joyful]* Ha! Ha ha!
+[joyful]* Yaaay!
+
+[whisper] Shh. Not a word. They're right behind that door.
+[whisper] I think he's asleep. Let's go, quietly.
+[whisper] Can you see the guard? Count to ten, then move.
+[whisper] Psst. Over here. Don't let them see you.
+[whisper] The treasure's under the third stone. Don't tell anyone.
+[whisper] Hold your breath. Don't move a muscle.
+[whisper] I have to tell you something, but you can't repeat it.
+[whisper] Easy... easy... the floor creaks right there.
+[whisper] They're coming this way. Get behind the crates.
+[whisper] Goodnight. Sleep well. I'll be right here.
+[whisper] It's a trap. Don't take the money.
+[whisper] On my signal. Three, two, one... now.
+[whisper] I love you. I always have.
+[whisper] Can you hear that? Listen... footsteps.
+[whisper] Stay close. If we lose each other, meet at the well.
+[whisper] Don't trust the innkeeper. He works for them.
+[whisper]* Shhhh...
+[whisper]* Psst! Psst!
+
+[sarcastic] Oh, great. Another dragon. Just what I needed today.
+[sarcastic] Wow, what a brilliant idea. Why didn't I think of that?
+[sarcastic] Sure, let's split up in the haunted forest. What could possibly go wrong?
+[sarcastic] No, please, take your time. It's not like we're on fire or anything.
+[sarcastic] Oh, I'm sorry, did my survival inconvenience you?
+[sarcastic] Fantastic. We're lost, it's raining, and the map is in the river.
+[sarcastic] You're a real genius, you know that?
+[sarcastic] Yes, Your Majesty, I'll get right on that. Right after never.
+[sarcastic] Oh look, he's awake. And only four hours late.
+[sarcastic] What a surprise. The shortcut was longer.
+[sarcastic] Thanks for the help. Really. I couldn't have done it without you standing there.
+[sarcastic] Oh, sure, trust the guy with the eyepatch. Always works out.
+[sarcastic] Yeah, I'm totally calm. Can't you tell?
+[sarcastic] Perfect timing, as always.
+[sarcastic] Another meeting about the meetings. My favorite.
+[sarcastic]* Pfff. Yeah, right.
+
+[exhausted] I can't... I can't go any further. Just a minute.
+[exhausted] How much... further is it? Please say it's close.
+[exhausted] Water... is there any water left?
+[exhausted] We made it... we actually made it... I need to sit down.
+[exhausted] I haven't slept in three days. Everything's spinning.
+[exhausted] Keep going... don't stop... almost at the top.
+[exhausted] Just leave the bags. Leave everything. We have to move.
+[exhausted] I'm okay... I'm okay... just out of breath.
+[exhausted]* Hhh... hhh... hhh... hhh...
+[exhausted]* Haah... haah... haah...
+[exhausted]* Phew... oh, man...
+[exhausted]* *panting* hhh... hhh...
+[exhausted]* Huff... huff... huff...
+[exhausted]* *long sigh* Haaaah...
+
+[pain] It hurts... it hurts so much.
+[pain] My arm... I think it's broken.
+[pain] Don't pull it out! Leave it... just leave it in.
+[pain] I'm hit! I'm hit!
+[pain] I'll be fine... it's just a scratch... argh.
+[pain] Help me up. I can still fight.
+[pain]* Aaagh!
+[pain]* Ngh! Argh!
+[pain]* Ow! Ow, ow, ow!
+[pain]* Oof!
+[pain]* Uhhhh... ugh...
+[pain]* Aaaaarrgh!
+[pain]* Hngh... ahh...
+[pain]* Ah! Ah!
+[pain]* Urgh... ughhh...
+[pain]* Hhh... aaahhh...
+
+[effort] Lift on three. One, two, three!
+[effort] Pull! Pull harder!
+[effort] It's too heavy... I can't hold it much longer!
+[effort] Climb! Grab my hand and climb!
+[effort] Push it over the edge... come on!
+[effort] Hold the door! Hold it!
+[effort]* Hnnngh!
+[effort]* Hup!
+[effort]* Hrrrgh... hah!
+[effort]* Hyah!
+[effort]* Nngh... nnngh... hah!
+[effort]* Hmph!
+[effort]* Heave! Hoh!
+[effort]* Grrrnngh!
+[effort]* Ugh... huh!
+[effort]* Haaa... hah!
