@@ -35,7 +35,7 @@
 --        of one track: each renumbered take shows Rename of its own file.
 
 local major_version = 0
-local minor_version = 6
+local minor_version = 7
 local VERSION = major_version .. '.' .. minor_version
 
 if not reaper.APIExists('ImGui_GetBuiltinPath') then
@@ -1019,6 +1019,87 @@ local function adopt(row, rows)
   set_folder(list, dir)
 end
 
+-- Keep the FMOD objects, not just their paths: after the first move a path
+-- can refer to a different object in the same cycle.
+local JS_RENAME_CYCLE = [[
+var assets = studio.project.model.AudioFile.findInstances();
+var files = [], dirs = [], undo = [], temp;
+var filters = studio.system.readDirFilters;
+function owners(path) {
+  var matches = [];
+  for (var i = 0; i < assets.length; i++) {
+    if (assets[i].getAssetPath().toLowerCase() === path.toLowerCase()) { matches.push(assets[i]); }
+  }
+  return matches;
+}
+function basename(path) { return path.slice(path.lastIndexOf('/') + 1); }
+function folderOf(path) { return path.slice(0, path.lastIndexOf('/') + 1); }
+function disk(path, dir) {
+  var name = basename(path).toLowerCase();
+  var entries = studio.system.readDir(dir, filters.AllEntries | filters.Hidden | filters.System);
+  var count = 0;
+  for (var i = 0; i < entries.length; i++) {
+    if (basename(entries[i].replace(/\\/g, '/')).toLowerCase() === name) { count++; }
+  }
+  return count;
+}
+function free(path, dir) { return !owners(path).length && !disk(path, dir); }
+function move(file, path, dir) {
+  if (!free(path, dir)) { throw 'occupied path: ' + path; }
+  if (!file.setAssetPath(path) || file.getAssetPath() !== path) { throw 'could not move to ' + path; }
+}
+function step(index, path, dir, fromDir) {
+  var file = files[index];
+  undo.push({ file: file, path: file.getAssetPath(), dir: fromDir });
+  move(file, path, dir);
+}
+try {
+  for (var i = 0; i < paths.length; i++) {
+    var matches = owners(paths[i]);
+    if (matches.length !== 1 || matches[0].getAssetPath() !== paths[i]) {
+      throw 'missing or ambiguous asset: ' + paths[i];
+    }
+    var absolute = matches[0].getAbsoluteAssetPath().replace(/\\/g, '/');
+    var dir = folderOf(absolute);
+    if (folderOf(targets[i]) !== folderOf(paths[(i + 1) % paths.length])) {
+      throw 'destination folder spelling differs from the occupied folder: ' + targets[i];
+    }
+    if (!dir || disk(paths[i], dir) !== 1) { throw 'missing or ambiguous on disk: ' + paths[i]; }
+    files.push(matches[0]);
+    dirs.push(dir);
+  }
+  var folder = folderOf(paths[0]);
+  var ext = basename(paths[0]).match(/\.[^.]*$/);
+  ext = ext ? ext[0] : '.wav';
+  for (var n = 1; n <= 1000; n++) {
+    var candidate = folder + '__mtt_rename_' + n + ext;
+    if (free(candidate, dirs[0])) { temp = candidate; break; }
+  }
+  if (!temp) { throw 'no free temporary name in ' + folder; }
+  step(0, temp, dirs[0], dirs[0]);
+  for (var i = paths.length - 1; i > 0; i--) {
+    var next = (i + 1) % paths.length;
+    step(i, targets[i], dirs[next], dirs[i]);
+  }
+  step(0, targets[0], dirs[1], dirs[0]);
+  return { paths: files.map(function(file) { return file.getAssetPath(); }) };
+} catch (e) {
+  var residual = [];
+  for (var i = undo.length - 1; i >= 0; i--) {
+    var entry = undo[i];
+    try {
+      if (entry.file.getAssetPath() !== entry.path) { move(entry.file, entry.path, entry.dir); }
+    } catch (ignored) {}
+  }
+  for (var i = 0; undo.length && i < files.length; i++) {
+    var current = files[i].getAssetPath();
+    if (current !== paths[i]) { residual.push(paths[i] + ' -> ' + current); }
+  }
+  return { error: String(e), residual: residual,
+    paths: undo.length ? files.map(function(file) { return file.getAssetPath(); }) : [] };
+}
+]]
+
 -- Renames in FMOD the files of these takes to their new names (same folder,
 -- same extension), and the files already rendered here. Outcome in S.render_report.
 local function rename_in_fmod(list)
@@ -1054,9 +1135,20 @@ local function rename_in_fmod(list)
   end
   -- FMOD runs the requests in order: a file whose new path another of these
   -- still holds goes after that one (Door_01 -> Door_00 before Door_02 -> Door_01).
-  local holder, ordered, placed = {}, {}, {}
-  for _, r in ipairs(list) do holder[r.st.path:lower()] = r end
+  local holder, targets, ordered, placed, cycles = {}, {}, {}, {}, {}
+  for _, r in ipairs(list) do
+    local old, new = r.st.path:lower(), new_path(r):lower()
+    if holder[old] == nil then holder[old] = r else holder[old] = false end
+    targets[new] = (targets[new] or 0) + 1
+  end
   local left = #list
+  for _, r in ipairs(list) do
+    if not holder[r.st.path:lower()] or targets[new_path(r):lower()] > 1 then
+      lines[#lines + 1] = 'failed: ' .. r.st.path .. ': duplicate Rename source or destination'
+      placed[r], left = true, left - 1
+      done()
+    end
+  end
   while left > 0 do
     local progress = false
     for _, r in ipairs(list) do
@@ -1067,10 +1159,64 @@ local function rename_in_fmod(list)
       end
     end
     if not progress then
-      -- A cycle (two takes swapping names): FMOD refuses those; reported.
-      for _, r in ipairs(list) do if not placed[r] then placed[r] = true; ordered[#ordered + 1] = r end end
-      left = 0
+      -- With unique sources and destinations, every row left belongs to a cycle.
+      for _, r in ipairs(list) do
+        if not placed[r] then
+          local cycle, row = {}, r
+          repeat
+            cycle[#cycle + 1] = row
+            placed[row], left = true, left - 1
+            row = holder[new_path(row):lower()]
+          until row == r
+          cycles[#cycles + 1] = cycle
+        end
+      end
     end
+  end
+  -- Each old render name is still in use by another take in this cycle.
+  for _, cycle in ipairs(cycles) do
+    local paths, destinations = {}, {}
+    for i, r in ipairs(cycle) do paths[i], destinations[i] = r.st.path, new_path(r) end
+    link.request('var paths = ' .. json.encode(paths) .. ';var targets = ' .. json.encode(destinations)
+      .. ';' .. JS_RENAME_CYCLE, function(res, err)
+      if S.rpp ~= rpp then return end
+      local actual = type(res) == 'table' and res.paths
+      if err or type(actual) ~= 'table' or (not res.error and #actual ~= #paths) then
+        lines[#lines + 1] = 'failed: ' .. paths[1] .. ': FMOD cycle outcome unknown: ' .. tostring(err or 'invalid reply')
+      else
+        if res.error then
+          local residual = res.residual or {}
+          lines[#lines + 1] = 'failed: ' .. paths[1] .. ': ' .. res.error
+            .. (#residual > 0 and ('; rollback left: ' .. table.concat(residual, ', ')) or '')
+        end
+        if #actual == #paths and (not res.error or #(res.residual or {}) > 0) then
+          local keys, moved, channels = {}, {}, {}
+          for i, r in ipairs(cycle) do
+            keys[r.key] = true
+            moved[paths[i]:lower()], moved[actual[i]:lower()] = true, true
+            channels[i] = S.audio_ch and S.audio_ch[paths[i]]
+          end
+          for k, t in pairs(S.cfg.takes) do
+            if not keys[k] and type(t.linked) == 'string' and moved[t.linked:lower()] then t.linked = nil end
+          end
+          for i, r in ipairs(cycle) do take_cfg(r.key).linked = actual[i] end
+          if S.audio_files then
+            local files = {}
+            for _, p in ipairs(S.audio_files) do if not moved[p:lower()] then files[#files + 1] = p end end
+            if S.audio_ch then
+              for p in pairs(S.audio_ch) do if moved[p:lower()] then S.audio_ch[p] = nil end end
+            end
+            for i, p in ipairs(actual) do
+              files[#files + 1] = p
+              if S.audio_ch then S.audio_ch[p] = channels[i] end
+            end
+            S.audio_files, S.fmod_idx = files, assets_mod.index_fmod(files)
+          end
+          save_cfg()
+        end
+      end
+      for _ in ipairs(cycle) do done() end
+    end)
   end
   for _, r in ipairs(ordered) do
     local new = new_path(r)
