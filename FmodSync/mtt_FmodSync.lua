@@ -35,7 +35,7 @@
 --        of one track: each renumbered take shows Rename of its own file.
 
 local major_version = 0
-local minor_version = 7
+local minor_version = 8
 local VERSION = major_version .. '.' .. minor_version
 
 if not reaper.APIExists('ImGui_GetBuiltinPath') then
@@ -1046,7 +1046,9 @@ function disk(path, dir) {
 function free(path, dir) { return !owners(path).length && !disk(path, dir); }
 function move(file, path, dir) {
   if (!free(path, dir)) { throw 'occupied path: ' + path; }
-  if (!file.setAssetPath(path) || file.getAssetPath() !== path) { throw 'could not move to ' + path; }
+  file.setAssetPath(path);
+  var actual = file.getAssetPath();
+  if (actual !== path) { throw 'could not move to ' + path + '; FMOD left it at ' + actual; }
 }
 function step(index, path, dir, fromDir) {
   var file = files[index];
