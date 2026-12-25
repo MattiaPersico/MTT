@@ -265,4 +265,11 @@
       </version>
     </reapack>
   </category>
+  <category name="DialoguesTools">
+    <reapack name="mtt_Clipboard_AddTakeMarkersOnTopFolderItem.lua" type="script" desc="Clipboard: Add Take Markers on Top Folder Item">
+      <version name="1.0" author="Mattia Persico" time="2026-12-18T13:24:07Z">
+          <source main="main" file="mtt_Clipboard_AddTakeMarkersOnTopFolderItem.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/DialoguesTools/mtt_Clipboard_AddTakeMarkersOnTopFolderItem.lua</source>
+      </version>
+    </reapack>
+  </category>
 </index>
