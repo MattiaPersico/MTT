@@ -1321,6 +1321,14 @@ end
 local function favorite_click_mode(fav)
     if reaper.ImGui_IsKeyDown(ctx, reaper.ImGui_Key_LeftAlt()) then return "delete" end
     if fav.type == "fx" and fav.ident and superKeyString == "Cmd" then
+        if reaper.APIExists("JS_Mouse_GetState") then
+            -- ReaImGui can miss modifier changes while the arrange view has focus.
+            local cmd_mask = 4 -- gfx.mouse_cap: Command on macOS
+            if (reaper.JS_Mouse_GetState(cmd_mask) & cmd_mask) ~= 0 and reaper.CountSelectedMediaItems(0) > 0 then
+                return "render"
+            end
+            return
+        end
         local mac_behaviors = reaper.ImGui_GetConfigVar(ctx, reaper.ImGui_ConfigVar_MacOSXBehaviors()) ~= 0
         local cmd_mod = mac_behaviors and reaper.ImGui_Mod_Ctrl() or reaper.ImGui_Mod_Super()
         if (reaper.ImGui_GetKeyMods(ctx) & cmd_mod) ~= 0 and reaper.CountSelectedMediaItems(0) > 0 then
@@ -2014,12 +2022,12 @@ end
 -- window level as the FX and Preset popups, inside push_menu_style.
 function draw_folder_popups()
     if open_folder_popup then
-        reaper.ImGui_OpenPopup(ctx, "##FolderPopup")
+        reaper.ImGui_OpenPopup(ctx, "Add a folder##FolderPopup")
         open_folder_popup = false
     end
 
-    if reaper.ImGui_BeginPopup(ctx, "##FolderPopup") then
-        reaper.ImGui_SeparatorText(ctx, "Add a folder")
+    -- Keep the form open while the native folder picker takes focus.
+    if reaper.ImGui_BeginPopupModal(ctx, "Add a folder##FolderPopup", nil, reaper.ImGui_WindowFlags_AlwaysAutoResize()) then
         if reaper.ImGui_IsWindowAppearing(ctx) then
             reaper.ImGui_SetKeyboardFocusHere(ctx, 0)
         end
