@@ -47,7 +47,8 @@ English, impersonal third person ("the user"; never "I" or a name). A note that 
 - A script finds a `Lib/` file beside itself (ReaPack install) or in `Lib/` up to three folders above it (this repository). A published package that uses it lists it in `index.xml`: `<source file="mtt_ui.lua">…/main/Lib/mtt_ui.lua</source>`. A change to a `Lib/` file is a change to every package that lists it: each one gets its bump.
 
 ## Checks
-- `tools/check.sh [FILE…|--all]`: `luac -p` and the REAPER API argument check (argcheck of `~/.hermes/ai-docs`, override with `AI_DOCS`). No argument = the Lua files changed against HEAD. Also as Zed tasks (`.zed/tasks.json`).
+- On this Mac, prefix both commands below with `AI_DOCS="$HOME/Documents/Documentations"` unless `AI_DOCS` already points to the installed Docs root. The Zed check tasks inherit this variable; they do not set it.
+- `tools/check.sh [FILE…|--all]`: `luac -p` and the REAPER API argument check (`argcheck`). No argument = the Lua files changed against HEAD. Also as Zed tasks (`.zed/tasks.json`). Read the output: a missing or failed argcheck does not necessarily change the exit status.
 - `tools/smoke.py SCRIPT.lua [FRAMES]`: runs the script on a fake REAPER built from the corpus signatures and checks every API call's arguments at run time (a nil where a number is due, two returns passed as one argument). Run it on every script with a UI before pushing: argcheck missed the two crashes it finds.
 - `luac` here is Lua 5.5, stricter than REAPER's 5.4 (a reassigned `for` variable fails): fix it, it is one line.
 - argcheck has known false positives (a widget call that drops an output it was not given, `my_getViewport`, `RENDER_NORMALIZE*`, `fx_ident`): check the card before changing code.
