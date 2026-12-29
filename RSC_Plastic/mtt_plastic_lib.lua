@@ -177,13 +177,18 @@ local function collectJob(j)
   return code, out
 end
 
--- Esecuzione sincrona. Ritorna exit_code, output (stdout+stderr).
+-- Esecuzione sincrona. Ritorna exit_code, output (stdout+stderr), timed_out.
 -- timeout 0 = attesa illimitata (default).
 function M.run(cmd, workdir, timeout_ms)
   local j = makeJobFiles(cmd, workdir)
-  if not j then return -1, 'unable to create temporary script' end
+  if not j then return -1, 'unable to create temporary script', false end
   reaper.ExecProcess(j.runner, timeout_ms or 0)
-  return collectJob(j)
+  local timed_out = timeout_ms ~= nil and timeout_ms > 0 and not M.fileExists(j.done)
+  local code, out = collectJob(j)
+  if timed_out then
+    return -1, (out ~= '' and (out .. '\n') or '') .. 'timeout', true
+  end
+  return code, out, false
 end
 
 -- Esecuzione asincrona: callback(exit_code, output) quando finisce.
@@ -278,18 +283,19 @@ function M.getWorkspaceRoot(dir)
   return root and M.trim(root) or nil
 end
 
-function M.fileInfo(path)
-  local code, out = M.run(M.cmd_fileInfo(path))
-  if code ~= 0 then return nil, out end
+function M.fileInfo(path, timeout_ms)
+  local code, out, timed_out = M.run(M.cmd_fileInfo(path), nil, timeout_ms)
+  if code ~= 0 then return nil, out, timed_out end
   local info = M.parseFileInfo(out)
-  if not info then return nil, out end
+  if not info then return nil, out, false end
   return info
 end
 
--- Best effort: ultimo changeset del file sul server. nil se non determinabile.
-function M.serverHead(path)
-  local code, out = M.run(M.cmd_history(path))
-  if code ~= 0 then return nil end
+-- Best effort: ultimo changeset del file sul server.
+-- Ritorna changeset oppure nil, err, timed_out (err ~= nil se cm ha fallito).
+function M.serverHead(path, timeout_ms)
+  local code, out, timed_out = M.run(M.cmd_history(path), nil, timeout_ms)
+  if code ~= 0 then return nil, out, timed_out end
   return M.parseMaxChangeset(out)
 end
 
@@ -322,8 +328,8 @@ function M.releaseLock(dir)
   return M.run(M.cmq() .. ' partial undocheckout ' .. M.q(dir) .. ' --keepchanges')
 end
 
-function M.checkout(dir)
-  local code, out = M.run(M.cmq() .. ' co -R ' .. M.q(dir))
+function M.checkout(dir, timeout_ms)
+  local code, out = M.run(M.cmq() .. ' co -R ' .. M.q(dir), nil, timeout_ms)
   if M.containsExclusiveCheckout(out) then
     return false, M.extractLockOwner(out) or '?', out
   end

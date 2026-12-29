@@ -12,6 +12,7 @@ local script_dir = debug.getinfo(1, 'S').source:match('@(.*)[/\\]')
 local LIB = dofile(script_dir .. '/mtt_plastic_lib.lua')
 
 local TITLE = 'MTT Plastic Save'
+local SAVE_CM_TIMEOUT_MS = 5000 -- cap sync cm waits so offline servers do not freeze REAPER
 
 local function saveProject()
   reaper.Main_OnCommand(40026, 0) -- File: Save project
@@ -28,20 +29,27 @@ local function main()
   end
 
   -- FAST PATH: se il monitor ha già flaggato QUESTO progetto come
-  --   * in checkout (lock nostro: non può sparire da solo), oppure
-  --   * fuori da un workspace Plastic (una cartella non diventa workspace da sola)
+  --   * in checkout (lock nostro: non può sparire da solo),
+  --   * fuori da un workspace Plastic (una cartella non diventa workspace da sola), oppure
+  --   * fileinfo fallito (es. server offline: il monitor riprova in background),
   -- salva subito senza nessun comando cm. Lo stato viene invalidato da
   -- markDirty() dopo checkin/checkout/revert, quindi non può essere stantio.
-  local rt_state = LIB.getRT('state')
-  if LIB.getRT('state_path') == proj_path and
-     (rt_state == LIB.STATE.CHECKED_OUT or rt_state == LIB.STATE.NOT_IN_REPO) then
-    reaper.Main_OnCommand(40026, 0) -- File: Save project
-    return
+  local rt_state  = LIB.getRT('state')
+  local rt_detail = LIB.getRT('state_detail')
+  if LIB.getRT('state_path') == proj_path then
+    if rt_state == LIB.STATE.CHECKED_OUT or rt_state == LIB.STATE.NOT_IN_REPO then
+      reaper.Main_OnCommand(40026, 0) -- File: Save project
+      return
+    end
+    if rt_state == LIB.STATE.UNKNOWN and rt_detail == 'fileinfo failed' then
+      reaper.Main_OnCommand(40026, 0) -- File: Save project
+      return
+    end
   end
 
   -- un solo comando cm: fileinfo fallisce anche fuori da un workspace,
   -- quindi copre pure il check "siamo in una repo?"
-  local info = LIB.fileInfo(proj_path)
+  local info = LIB.fileInfo(proj_path, SAVE_CM_TIMEOUT_MS)
   if not info then
     -- fuori da un workspace, o cm non risponde: non bloccare il salvataggio
     saveProject()
@@ -74,7 +82,17 @@ local function main()
   end
 
   -- non in checkout: siamo aggiornati?
-  local head = LIB.serverHead(proj_path)
+  local head, head_err, head_timed_out = LIB.serverHead(proj_path, SAVE_CM_TIMEOUT_MS)
+  if not head and head_err ~= nil then
+    local reason = head_timed_out and 'timeout' or 'server offline o non raggiungibile'
+    local a = reaper.ShowMessageBox(
+      'Impossibile verificare la versione sul server (' .. reason .. ').\n\n' ..
+      'Salvare in locale senza checkout?\n' ..
+      '(non avrai il lock finché il server non torna online)',
+      TITLE, 4) -- Yes / No
+    if a == 6 then saveProject() end
+    return
+  end
   local out_of_date = head and info.local_cs and head > info.local_cs
 
   if out_of_date then
@@ -109,7 +127,7 @@ local function main()
 
   if a == 6 then -- Yes
     local dir = LIB.dirname(proj_path)
-    local ok, who, out = LIB.checkout(dir)
+    local ok, who, out = LIB.checkout(dir, SAVE_CM_TIMEOUT_MS)
     if ok then
       saveProject()
     elseif who then
