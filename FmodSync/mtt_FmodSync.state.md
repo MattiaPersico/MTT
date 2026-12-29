@@ -1,9 +1,13 @@
 # mtt_FmodSync — where we left off
 
-updated: 2026-12-18
-- Done: In 0.8, each cycle move checks the resulting asset path rather than relying on the setter's return value. A mismatch reports both paths. FMOD logged a move from Larry_12 to the temporary path followed by an immediate rollback. That sequence was reproduced offline in 0.7 with a setter that moves but returns false or undefined. Both cases pass in 0.8, as do the no-move, rollback, collision, swap and three-way regression cases, Lua syntax and a 30-frame smoke test.
-- Not done: No live 0.8 check with FMOD and Perforce. The log does not show the setter's return value. The FMOD file verifier rejects the compound AudioFile.findInstances name documented separately as model.AudioFile and entity.findInstances. Argcheck still reports return-value warnings outside the rename change.
+updated: 2026-12-29
+- Done:
+  - In 0.9, added the shared custom docked background color override in `Lib/mtt_ui.lua` (persisted in ExtState `mtt_ui`, keys `bg_custom` / `bg_color`), exposed under `Appearance` in `draw_settings()` via `ui.bg_setting()`.
+  - Updated the macOS drag helper cell (`mtt_fmodsync_drag.js`) to read the background hex via `UI.theme_bg_hex('2B2B2B')` instead of calling `GetThemeColor('col_main_bg')` directly.
+  - Verified with `tools/check.sh` (syntax ok, no new argcheck findings), `tools/smoke.py` (5 frames ok), and pure-Lua tests of `Lib/mtt_ui.lua`.
+- Not done: No live REAPER run of the custom background color override yet.
 - Waiting on:
+  - In REAPER with FMOD Sync Mini docked (and floating Settings open): enable `Custom background` under Appearance, pick a dark and a light custom color (and test the `Theme` reset button), verify live update across docked MTT scripts and the macOS drag handle, then disable to confirm return to REAPER's theme background.
   - The user's check of 0.8 on all three selected Larry lines after the 0.7 report “Si é la 0.7” and “dock é stato riavviato si”. All should return to Linked, with each FMOD event still playing the same recording and no temporary asset left behind.
   - The user's RX check of the previous detector on HVAC_01 was “quello é un copia e incolla della fine del file sull inizio e c'é un bel cliccone”. Compare the A/B files at the join and check the new detector on a take that was clean before; the discarded crossfade previously introduced clicks on some takes.
   - Visual check in the user's dock with a long FMOD error: resize through the fit boundary, inspect the full tooltip and confirm that the report disappears after 10 seconds without moving the FMOD status or buttons.

@@ -696,6 +696,9 @@ local function draw_settings_widgets()
   rv, settings.use_rendered = reaper.ImGui_Checkbox(ctx, 'Use rendered files when available', settings.use_rendered)
   dirty = dirty or rv
 
+  reaper.ImGui_SeparatorText(ctx, 'Appearance')
+  ui.bg_setting()
+
   if dirty then save_settings() end
 
   return dirty

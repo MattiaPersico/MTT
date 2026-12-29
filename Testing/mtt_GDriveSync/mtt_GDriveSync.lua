@@ -1051,6 +1051,7 @@ local function draw_config_section()
   end
 
   ImGui.EndDisabled(ctx)
+  ui.bg_setting({ label = 'Custom docked background' })
   ImGui.Separator(ctx)
 end
 

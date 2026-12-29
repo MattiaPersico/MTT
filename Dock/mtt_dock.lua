@@ -2010,6 +2010,8 @@ local function draw_settings()
   ImGui.SeparatorText(ctx, 'Display')
   setting_label('Dynamics', 'How the waveform is drawn: 1 = linear, as REAPER draws it; lower values compress it, so quiet sounds show and loud peaks stay inside.')
   slider('##gamma', 'wave_gamma', 0.25, 1, '%.2f')
+  setting_label('Background', "Shared across all docked MTT scripts. Off follows REAPER's theme background.")
+  ui.bg_setting()
 
   ImGui.SeparatorText(ctx, 'Takes and sounds')
   setting_label('Sensitivity', 'How far a take (in a file) or a sound (in the recorder) must rise above the noise floor, and out of a dip, to count as one.')

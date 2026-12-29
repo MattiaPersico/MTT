@@ -35,7 +35,7 @@
 --        of one track: each renumbered take shows Rename of its own file.
 
 local major_version = 0
-local minor_version = 8
+local minor_version = 9
 local VERSION = major_version .. '.' .. minor_version
 
 if not reaper.APIExists('ImGui_GetBuiltinPath') then
@@ -2098,13 +2098,6 @@ local DRAG_CMD, DRAG_ACK = DRAG_DIR .. 'mtt_fmodsync_drag.cmd', DRAG_DIR .. 'mtt
 local function sh_quote(v) return "'" .. tostring(v):gsub("'", "'\\''") .. "'" end
 local drag = { text = nil, written = 0, seq = 0, launched = 0, ack_checked = 0, alive = false, hovered = false }
 
-local function theme_hex(key, fallback)
-  local native = reaper.GetThemeColor(key, 0)
-  if not native or native < 0 then return fallback end
-  local r, g, b = reaper.ColorFromNative(native)
-  return string.format('%02X%02X%02X', r, g, b)
-end
-
 -- The FMOD files of these rows that are on disk (Linked takes only).
 local function fmod_files(list)
   local fspro = fspro_path()
@@ -2199,7 +2192,7 @@ local function draw_drag_cell(r, pool)
     local lines = { 'show',
       string.format('%d %d %d %d', math.floor(math.min(ax, bx)), math.floor(math.min(ay, by)),
         math.ceil(math.abs(bx - ax)), math.ceil(math.abs(by - ay))),
-      theme_hex('col_main_bg', '2B2B2B') .. ' ' .. string.format('%06X', COL_ACCENT >> 8),
+      UI.theme_bg_hex('2B2B2B') .. ' ' .. string.format('%06X', COL_ACCENT >> 8),
       #files == 1 and '1 file' or (#files .. ' files') }
     for _, f in ipairs(files) do lines[#lines + 1] = f end
     drag_send(table.concat(lines, '\n'))
@@ -3415,6 +3408,10 @@ local function draw_settings()
   if c4 then set_default('loop', lpv and V.LOOP_ON or nil) end
   onoff('normalize', 'Normalize', 'Normalizes every file to this integrated loudness (LUFS-I).', 'LUFS-I', -24, -60, 0, nil)
   onoff('limit', 'Limiter', 'Brickwall limiter at this ceiling, after the normalization.', 'dB', 0, -30, 0, nil)
+
+  ImGui.SeparatorText(ctx, 'Appearance')
+  setting_label('Background', 'Shared across all docked MTT scripts (FMOD Sync Mini, Dock, Recorder, Shelf, etc.).')
+  ui.bg_setting()
 
   ImGui.SeparatorText(ctx, 'Diagnostics')
   setting_label('FMOD Studio', 'Text FMOD Studio sent outside the answers to this script.')

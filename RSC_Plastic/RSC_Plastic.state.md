@@ -1,11 +1,10 @@
 # RSC_Plastic — where we left off
 
-updated: 2026-12-28
+updated: 2026-12-29
 - Done:
-  - In 1.10, `LIB.run` detects timeouts when `timeout_ms > 0` and the `.done` marker is absent after `ExecProcess`, returning `-1, '...timeout', true`. `LIB.fileInfo`, `LIB.serverHead`, and `LIB.checkout` accept an optional `timeout_ms` (default remains unlimited for existing callers), and `LIB.serverHead` returns `nil, out, timed_out` on non-zero exit.
-  - `mtt_plastic_save.lua` caps synchronous `fileInfo`, `serverHead`, and `checkout` calls at `SAVE_CM_TIMEOUT_MS = 5000`, skips `cm` on Save when the monitor already published `unknown` with `fileinfo failed` for the same project path, and prompts to save locally without checkout when `serverHead` fails instead of treating the project as up to date.
-  - Bumped `mtt_plastic_monitor.lua` to `1.10`.
-- Not done: `doCheckoutInteractive`, `doCheckinFlow`, `doReleaseLockFlow`, and `doRevertFlow` still call `LIB.run` without a timeout (only the Save path was changed).
+  - Bumped `mtt_plastic_monitor.lua` to 1.11 to ship the updated `Lib/mtt_ui.lua` (version 2, shared custom docked background override). No functional changes to this floating-only script.
+  - Verified with `tools/check.sh` (syntax ok) and `tools/smoke.py` (1 frame ok).
+- Not done: `doCheckoutInteractive`, `doCheckinFlow`, `doReleaseLockFlow`, and `doRevertFlow` still call `LIB.run` without a timeout (only the Save path was changed in 1.10).
 - Waiting on:
   - In REAPER with the Plastic server offline, press Cmd+S (Save (Plastic)) both with the monitor running (must save immediately without freezing) and with the monitor stopped (must cap the wait at 5s per `cm` call and warn if `fileinfo` succeeds but `history` fails).
   - In REAPER, save a new RPP twice inside a Plastic workspace: no Plastic prompt or server submission on Save. Compare the Check-In window with the monitor; cancel once, then explicitly submit an edited comment and check the first changeset in Plastic.

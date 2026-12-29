@@ -6,17 +6,6 @@ local ctx = reaper.ImGui_CreateContext("mtt_Shelf", reaper.ImGui_ConfigFlags_Doc
 local FAVORITES_FILENAME = ".mtt_shelf.txt"
 local favorites = {}
 
--- Sfondo dello scaffale: il background (col_main_bg) del tema REAPER attivo,
--- letto una sola volta all'avvio. -1 = lettura fallita: si usa #282828.
-local theme_bg = reaper.GetThemeColor("col_main_bg")
-local theme_bg_r, theme_bg_g, theme_bg_b = 0.157, 0.157, 0.157
-if theme_bg ~= -1 then
-    local c = theme_bg < 0 and theme_bg + 0x100000000 or theme_bg
-    theme_bg_r = ((c >> 16) & 0xFF) / 255
-    theme_bg_g = ((c >> 8) & 0xFF) / 255
-    theme_bg_b = (c & 0xFF) / 255
-end
-
 -- Variabili per la gestione della selezione azione (solo per aggiunta)
 local is_adding_action = false
 local proj_name = reaper.GetProjectName(0)
@@ -1137,8 +1126,11 @@ end
 function apply_style()
     local col = reaper.ImGui_ColorConvertDouble4ToU32
 
-    -- Sfondo dello scaffale: background del tema REAPER attivo, letto all'avvio (fallback #282828)
-    reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_WindowBg(), col(theme_bg_r, theme_bg_g, theme_bg_b, 1))
+    -- Shelf background: shared mtt_ui custom override or active REAPER theme
+    -- background (col_main_bg), read live each frame (fallback #282828).
+    local r, g, b = menu_ui.theme_bg_rgb()
+    local bg_r, bg_g, bg_b = (r or 0x28) / 255, (g or 0x28) / 255, (b or 0x28) / 255
+    reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_WindowBg(), col(bg_r, bg_g, bg_b, 1))
     reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Border(), col(0.45, 0.45, 0.45, 2))
     reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_BorderShadow(), col(0, 0, 0, 2))
 
@@ -2310,6 +2302,13 @@ function main_loop()
                 reset_hovered_if_none()
                 reset_pressed_if_none()
                 draw_left_scrollbar()
+                push_menu_style()
+                if reaper.ImGui_BeginPopupContextWindow(ctx, "##ShelfBgPopup",
+                    reaper.ImGui_PopupFlags_MouseButtonRight() | reaper.ImGui_PopupFlags_NoOpenOverItems()) then
+                    menu_ui.bg_setting()
+                    reaper.ImGui_EndPopup(ctx)
+                end
+                pop_menu_style()
                 reaper.ImGui_EndChild(ctx)
             end
         else
@@ -2513,6 +2512,12 @@ function main_loop()
 
         draw_link_popups()
         draw_folder_popups()
+
+        if reaper.ImGui_BeginPopupContextWindow(ctx, "##ShelfBgPopup",
+            reaper.ImGui_PopupFlags_MouseButtonRight() | reaper.ImGui_PopupFlags_NoOpenOverItems()) then
+            menu_ui.bg_setting()
+            reaper.ImGui_EndPopup(ctx)
+        end
 
         local wx, wy = reaper.ImGui_GetWindowPos(ctx)
         local ww, wh = reaper.ImGui_GetWindowSize(ctx)

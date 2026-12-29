@@ -2,7 +2,7 @@
 <index version="1" name="MTT_Scripts">
   <category name="ReAG">
     <reapack name="mtt_AudioGuide_Interface.lua" type="script" desc="AudioGuide Interface">
-      <version name="0.30" author="Mattia Persico" time="2026-12-02T08:50:18Z">
+      <version name="0.31" author="Mattia Persico" time="2026-12-29T08:38:13Z">
           <source main="main" file="mtt_AudioGuide_Interface.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/ReAG/mtt_AudioGuide_Interface.lua</source>
           <source file="mtt_global_functions.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/ReAG/mtt_global_functions.lua</source>
           <source file="mtt_audioguide_paths.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/ReAG/mtt_audioguide_paths.lua</source>
@@ -14,7 +14,7 @@
   </category>
   <category name="Snapspace">
     <reapack name="mtt_snapspace.lua" type="script" desc="Snapspace">
-      <version name="0.65" author="Mattia Persico" time="2026-12-02T08:16:01Z">
+      <version name="0.66" author="Mattia Persico" time="2026-12-29T08:38:13Z">
           <source main="main" file="mtt_snapspace.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/Snapspace/mtt_snapspace.lua</source>
           <source file="voronoi.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/Snapspace/voronoi.lua</source>
           <source file="mtt_ui.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/Lib/mtt_ui.lua</source>
@@ -42,7 +42,7 @@
   </category>
   <category name="RSC_Plastic">
     <reapack name="mtt_plastic_monitor.lua" type="script" desc="RSC Plastic - Plastic SCM Integration for REAPER">
-      <version name="1.10" author="Mattia Persico" time="2026-12-29T08:26:59Z">
+      <version name="1.11" author="Mattia Persico" time="2026-12-29T08:38:13Z">
           <source main="main" file="mtt_plastic_monitor.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/RSC_Plastic/mtt_plastic_monitor.lua</source>
           <source file="mtt_plastic_lib.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/RSC_Plastic/mtt_plastic_lib.lua</source>
           <source file="mtt_ui.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/Lib/mtt_ui.lua</source>
@@ -56,7 +56,7 @@
   </category>
       <category name="EnvelopeStealer">
     <reapack name="mtt_envelope_stealer.lua" type="script" desc="Envelope Stealer">
-      <version name="0.27" author="Mattia Persico" time="2026-12-01T20:49:21Z">
+      <version name="0.28" author="Mattia Persico" time="2026-12-29T08:38:13Z">
           <source main="main" file="mtt_envelope_stealer.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/EnvelopeStealer/mtt_envelope_stealer.lua</source>
           <source file="mtt_ui.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/Lib/mtt_ui.lua</source>
       </version>
@@ -203,7 +203,7 @@
   </category>
   <category name="MetadataAssistant">
     <reapack name="mtt_MetadataAssistant.lua" type="script" desc="Metadata Assistant">
-      <version name="0.32" author="Mattia Persico" time="2026-12-01T19:47:21Z">
+      <version name="0.33" author="Mattia Persico" time="2026-12-29T08:38:13Z">
           <source main="main" file="mtt_MetadataAssistant.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/MetadataAssistant/mtt_MetadataAssistant.lua</source>
           <source file="mtt_metadataassistant_audio.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/MetadataAssistant/mtt_metadataassistant_audio.lua</source>
           <source file="mtt_metadataassistant_curator.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/MetadataAssistant/mtt_metadataassistant_curator.lua</source>
@@ -228,7 +228,7 @@
   </category>
   <category name="FmodSync">
     <reapack name="mtt_FmodSync.lua" type="script" desc="FMOD Sync">
-      <version name="0.8" author="Mattia Persico" time="2026-12-19T11:19:52Z">
+      <version name="0.9" author="Mattia Persico" time="2026-12-29T08:38:13Z">
           <source main="main" file="mtt_FmodSync.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/FmodSync/mtt_FmodSync.lua</source>
           <source main="main" file="mtt_FmodSync_Mini.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/FmodSync/mtt_FmodSync_Mini.lua</source>
           <source file="mtt_fmodsync_assets.lua">https://raw.githubusercontent.com/MattiaPersico/MTT/main/FmodSync/mtt_fmodsync_assets.lua</source>

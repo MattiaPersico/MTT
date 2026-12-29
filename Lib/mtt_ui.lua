@@ -23,7 +23,70 @@
 
 local M = {}
 
-M.VERSION = 1
+M.VERSION = 2
+
+local BG_EXT = 'mtt_ui'
+local BG_FALLBACK_R, BG_FALLBACK_G, BG_FALLBACK_B = 0x28, 0x28, 0x28
+
+local function clamp_byte(v)
+  return math.floor(math.max(0, math.min(255, v)) + 0.5)
+end
+
+-- Parses a 6-digit RGB hex string (with optional leading '#'). Returns r, g, b
+-- in 0..255, or nil when invalid.
+function M.parse_hex_rgb(s)
+  if type(s) ~= 'string' then return nil end
+  local hex = s:match('^%s*#?(%x%x%x%x%x%x)%s*$')
+  if not hex then return nil end
+  return tonumber(hex:sub(1, 2), 16), tonumber(hex:sub(3, 4), 16), tonumber(hex:sub(5, 6), 16)
+end
+
+-- Reads REAPER's active theme background (col_main_bg). Returns r, g, b in
+-- 0..255, or nil when unavailable.
+function M.reaper_theme_bg_rgb()
+  local native = reaper.GetThemeColor('col_main_bg', 0)
+  if not native or native == -1 then return nil end
+  return reaper.ColorFromNative(native)
+end
+
+-- Returns the shared background override state: enabled (boolean), r, g, b
+-- (0..255). When no custom color has been saved yet, seeds from REAPER's theme.
+function M.bg_override_get()
+  local enabled = reaper.GetExtState(BG_EXT, 'bg_custom') == '1'
+  local r, g, b = M.parse_hex_rgb(reaper.GetExtState(BG_EXT, 'bg_color'))
+  if not r then
+    r, g, b = M.reaper_theme_bg_rgb()
+    if not r then r, g, b = BG_FALLBACK_R, BG_FALLBACK_G, BG_FALLBACK_B end
+  end
+  return enabled, r, g, b
+end
+
+-- Saves the shared background override state to REAPER ExtState (persisted).
+function M.bg_override_set(enabled, r, g, b)
+  reaper.SetExtState(BG_EXT, 'bg_custom', enabled and '1' or '0', true)
+  if r and g and b then
+    reaper.SetExtState(BG_EXT, 'bg_color',
+      string.format('%02X%02X%02X', clamp_byte(r), clamp_byte(g), clamp_byte(b)), true)
+  end
+end
+
+-- Effective docked background color (custom override if enabled and valid,
+-- otherwise REAPER's col_main_bg). Returns r, g, b in 0..255, or nil.
+function M.theme_bg_rgb()
+  if reaper.GetExtState(BG_EXT, 'bg_custom') == '1' then
+    local r, g, b = M.parse_hex_rgb(reaper.GetExtState(BG_EXT, 'bg_color'))
+    if r then return r, g, b end
+  end
+  return M.reaper_theme_bg_rgb()
+end
+
+-- Effective docked background color as uppercase 6-digit hex ('RRGGBB'), or
+-- fallback when unavailable.
+function M.theme_bg_hex(fallback)
+  local r, g, b = M.theme_bg_rgb()
+  if not r then return fallback end
+  return string.format('%02X%02X%02X', clamp_byte(r), clamp_byte(g), clamp_byte(b))
+end
 
 -- Named colours (0xRRGGBBAA).
 M.COL = {
@@ -125,13 +188,16 @@ function M.new(ImGui, ctx, overrides)
   end
   ui.font_size = function(docked) return sizes[docked and 'docked' or 'floating'] end
 
-  -- Docked: the colours of the REAPER theme's background (col_main_bg),
-  -- frames and buttons a little lighter (darker on a light theme). Read every
-  -- frame: the theme may change.
+  -- Docked: the colours of the custom background override (when enabled) or
+  -- REAPER theme's background (col_main_bg), with frames and buttons a little
+  -- lighter (darker on a light background). Read every frame: the theme or
+  -- shared override may change.
+  ui.theme_bg_rgb = M.theme_bg_rgb
+  ui.theme_bg_hex = M.theme_bg_hex
+
   function ui.theme_palette()
-    local native = reaper.GetThemeColor('col_main_bg', 0)
-    if not native or native == -1 then return {} end
-    local r, g, b = reaper.ColorFromNative(native)
+    local r, g, b = M.theme_bg_rgb()
+    if not r then return {} end
     local light = (0.299 * r + 0.587 * g + 0.114 * b) > 128
     local function shade(d, a)
       if light then d = -d end
@@ -218,6 +284,51 @@ function M.new(ImGui, ctx, overrides)
         ImGui.EndTooltip(ctx)
       end
     end
+  end
+
+  -- Shared settings control for overriding the docked theme background color.
+  -- opts (optional): label, id, show_reset (default true).
+  function ui.bg_setting(opts)
+    local label = opts and opts.label or 'Custom background'
+    local id = opts and opts.id or 'mtt_ui_bg'
+    local show_reset = not (opts and opts.show_reset == false)
+    local enabled, r, g, b = M.bg_override_get()
+    local changed = false
+
+    local ch_on, on = ImGui.Checkbox(ctx, label .. '##' .. id .. '_on', enabled)
+    if ch_on then
+      M.bg_override_set(on, r, g, b)
+      changed = true
+    end
+    ui.tip("Override REAPER's theme background (col_main_bg) across all docked MTT scripts.")
+
+    ImGui.SameLine(ctx)
+    ImGui.BeginDisabled(ctx, not on)
+    local col_rgb = (r << 16) | (g << 8) | b
+    local flags = ImGui.ColorEditFlags_NoInputs | ImGui.ColorEditFlags_NoLabel | ImGui.ColorEditFlags_DisplayHex
+    local ch_col, new_rgb = ImGui.ColorEdit3(ctx, 'Background color##' .. id .. '_col', col_rgb, flags)
+    if ch_col and type(new_rgb) == 'number' then
+      r = (new_rgb >> 16) & 0xFF
+      g = (new_rgb >> 8) & 0xFF
+      b = new_rgb & 0xFF
+      M.bg_override_set(on, r, g, b)
+      changed = true
+    end
+    ImGui.SameLine(ctx)
+    ImGui.TextDisabled(ctx, string.format('#%02X%02X%02X', r, g, b))
+    if show_reset then
+      ImGui.SameLine(ctx)
+      if ImGui.SmallButton(ctx, 'Theme##' .. id .. '_reset') then
+        local tr, tg, tb = M.reaper_theme_bg_rgb()
+        if tr then
+          M.bg_override_set(on, tr, tg, tb)
+          changed = true
+        end
+      end
+      ui.tip("Copy REAPER's current theme background (col_main_bg) as a starting point.")
+    end
+    ImGui.EndDisabled(ctx)
+    return changed
   end
 
   return ui

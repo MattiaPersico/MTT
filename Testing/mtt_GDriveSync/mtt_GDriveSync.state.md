@@ -1,6 +1,9 @@
 # mtt_GDriveSync — where we left off
 
-updated: 2026-12-28
-- Done: Created `Testing/mtt_GDriveSync/mtt_GDriveSync.lua` using `Lib/mtt_ui.lua` and `rclone` (non-blocking `ExecProcess -2` runner + JSON log tailing + atomic `--backup-dir` / `_OLD_<timestamp>` versioning + dry-run preview + per-project ExtState). Installed `rclone` via Homebrew. Verified with `tools/check.sh`, `tools/smoke.py`, pure-Lua tests, and local `rclone` e2e test. User confirmed in REAPER: "lo script di GDrive funziona correttamente".
-- Not done:
+updated: 2026-12-29
+- Done:
+  - Exposed the shared `Lib/mtt_ui.lua` custom background color override (`ui.bg_setting({ label = 'Custom docked background' })`) in `draw_config_section()`.
+  - Verified with `tools/check.sh` (syntax ok, no new argcheck findings) and `tools/smoke.py` (5 frames ok).
+- Not done: No live REAPER run of the custom background color override yet.
 - Waiting on:
+  - In REAPER with GDriveSync docked, verify `Custom docked background` toggles and updates the background live alongside other docked MTT scripts.
