@@ -29,7 +29,7 @@ desc:mtt_Recorder
 // to the background, or it was removed), the instance now running takes over
 // after 0.3 s and publishes its own recording (header, peaks, segments) with
 // a new generation, so the script starts over on it.
-// mtt_Recorder protocol: 2
+// mtt_Recorder protocol: 3
 
 options:gmem=mtt_Recorder maxmem=128000000
 in_pin:in L
@@ -52,12 +52,12 @@ G_EXPPOS = 41;                         // project position (s) of the export's f
 L_HB = 20; L_THR = 21; L_PRE = 22; L_HOLD = 23; L_LEN = 24; L_PAUSE = 25;
 L_PLAY = 26; L_PLAYID = 27; L_PLAYFROM = 28; L_EXPID = 29; L_EXPSTART = 30;
 L_EXPN = 31; L_CLEAR = 32; L_CFG = 33; L_SNAP = 34; L_SNAPID = 35;
-L_GATE = 36; L_NCH = 37;               // gate on (1) / off (0); channels to record (1 or 2)
+L_GATE = 36; L_NCH = 37; L_LOWCUT = 38; // gate on (1) / off (0); channels (1 or 2); 30 Hz low-cut on (1) / off (0)
 SEG_BASE = 64; SEGN = 2048;            // segment ring: (start, end) frame pairs, end = -1 while open
 EXP_BASE = 8192; EXP_FLOATS = 32768;   // one export chunk, interleaved
 PK_BASE = 65536;                       // peak ring: (max, min) per bin of K frames
 NB_MAX = 1000000;                      // 2 * NB_MAX fits gmem's 8M slots after PK_BASE
-MAGIC = 7742; PROTO = 2;
+MAGIC = 7742; PROTO = 3;
 TAKEOVER = 0.3;                        // s of owner silence before another instance takes gmem
 MERGE_FRAMES = 16384;                  // queue frames moved into the ring per block
 TMN = 262144;                          // time map entries
@@ -280,6 +280,7 @@ idle = hp_flags & 4; // an inactive project's recorder neither records nor touch
   want_nch = cfg ? gmem[L_NCH] : 1;
   want_nch = max(1, min(2, min(nch_host, floor(want_nch))));
   gate_on = cfg ? gmem[L_GATE] > 0 : 1;
+  lowcut_on = cfg ? gmem[L_LOWCUT] > 0 : 1;
   thr = cfg ? gmem[L_THR] : -60;
   thr = max(-150, min(0, thr));
   pre_ms = cfg ? gmem[L_PRE] : 300;
@@ -299,13 +300,32 @@ idle = hp_flags & 4; // an inactive project's recorder neither records nor touch
   clear_id = gmem[L_CLEAR];
   srate != cur_srate || want_nch != nch || want_len != cur_len ? reset();
 
-  // Prewarped one-pole high-pass: exact 20 Hz corner at each sample rate.
+  // Prewarped filters: 20 Hz one-pole DC blocker (low-cut off), and 30 Hz
+  // 4th-order Butterworth high-pass (24 dB/oct, two TPT SVF stages) when on.
   dc_srate != srate || dc_nch != nch ? (
     dc_srate = srate; dc_nch = nch;
     dc_k = tan($pi * 20 / srate);
     dc_gain = 1 / (1 + dc_k);
     dc_step = 2 * dc_k;
     dc_zl = 0; dc_zr = 0;
+    lc_g = tan($pi * 30 / srate);
+    lc_k1 = 2 * cos($pi / 8);
+    lc_k2 = 2 * cos(3 * $pi / 8);
+    lc_a11 = 1 / (1 + lc_g * (lc_g + lc_k1));
+    lc_a12 = lc_g * lc_a11;
+    lc_a13 = lc_g * lc_a12;
+    lc_a21 = 1 / (1 + lc_g * (lc_g + lc_k2));
+    lc_a22 = lc_g * lc_a21;
+    lc_a23 = lc_g * lc_a22;
+    lc_s1l_1 = 0; lc_s1l_2 = 0; lc_s2l_1 = 0; lc_s2l_2 = 0;
+    lc_s1r_1 = 0; lc_s1r_2 = 0; lc_s2r_1 = 0; lc_s2r_2 = 0;
+  );
+  // Reset states on toggle so no stale charge leaks into the active filter.
+  lowcut_on != lc_prev ? (
+    lc_prev = lowcut_on;
+    dc_zl = 0; dc_zr = 0;
+    lc_s1l_1 = 0; lc_s1l_2 = 0; lc_s2l_1 = 0; lc_s2l_2 = 0;
+    lc_s1r_1 = 0; lc_s1r_2 = 0; lc_s2r_1 = 0; lc_s2r_2 = 0;
   );
 
   thr_lin = 10 ^ (thr / 20);
@@ -411,13 +431,45 @@ idle = hp_flags & 4; // an inactive project's recorder neither records nor touch
 @sample
 !idle ? (
   // Share the filtered input between detection and both capture buffers.
-  v = (spl0 - dc_zl) * dc_gain;
-  dc_zl += dc_step * v;
+  lowcut_on ? (
+    lc_x = spl0;
+    lc_v3 = lc_x - lc_s1l_2;
+    lc_v1 = lc_a11 * lc_s1l_1 + lc_a12 * lc_v3;
+    lc_v2 = lc_s1l_2 + lc_a12 * lc_s1l_1 + lc_a13 * lc_v3;
+    lc_s1l_1 = 2 * lc_v1 - lc_s1l_1;
+    lc_s1l_2 = 2 * lc_v2 - lc_s1l_2;
+    lc_x = lc_x - lc_k1 * lc_v1 - lc_v2;
+    lc_v3 = lc_x - lc_s2l_2;
+    lc_v1 = lc_a21 * lc_s2l_1 + lc_a22 * lc_v3;
+    lc_v2 = lc_s2l_2 + lc_a22 * lc_s2l_1 + lc_a23 * lc_v3;
+    lc_s2l_1 = 2 * lc_v1 - lc_s2l_1;
+    lc_s2l_2 = 2 * lc_v2 - lc_s2l_2;
+    v = lc_x - lc_k2 * lc_v1 - lc_v2;
+  ) : (
+    v = (spl0 - dc_zl) * dc_gain;
+    dc_zl += dc_step * v;
+  );
   TMP[0] = v;
   lvl = abs(v);
   nch == 2 ? (
-    v = (spl1 - dc_zr) * dc_gain;
-    dc_zr += dc_step * v;
+    lowcut_on ? (
+      lc_x = spl1;
+      lc_v3 = lc_x - lc_s1r_2;
+      lc_v1 = lc_a11 * lc_s1r_1 + lc_a12 * lc_v3;
+      lc_v2 = lc_s1r_2 + lc_a12 * lc_s1r_1 + lc_a13 * lc_v3;
+      lc_s1r_1 = 2 * lc_v1 - lc_s1r_1;
+      lc_s1r_2 = 2 * lc_v2 - lc_s1r_2;
+      lc_x = lc_x - lc_k1 * lc_v1 - lc_v2;
+      lc_v3 = lc_x - lc_s2r_2;
+      lc_v1 = lc_a21 * lc_s2r_1 + lc_a22 * lc_v3;
+      lc_v2 = lc_s2r_2 + lc_a22 * lc_s2r_1 + lc_a23 * lc_v3;
+      lc_s2r_1 = 2 * lc_v1 - lc_s2r_1;
+      lc_s2r_2 = 2 * lc_v2 - lc_s2r_2;
+      v = lc_x - lc_k2 * lc_v1 - lc_v2;
+    ) : (
+      v = (spl1 - dc_zr) * dc_gain;
+      dc_zr += dc_step * v;
+    );
     TMP[1] = v;
     lvl = max(lvl, abs(v));
   );

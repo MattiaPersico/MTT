@@ -246,6 +246,7 @@ local DEFAULTS = {
   auto_track = true,   -- every project gets its capture track by itself
   show_track = false,  -- the capture track shows in the arrange and the mixer
   rec_input = 0,       -- the capture track's I_RECINPUT: 0 = input 1 mono, 1024 + n = stereo pair from n
+  rec_lowcut = true,   -- 30 Hz 24 dB/oct low-cut filter on the input
   rec_gate = true,     -- record only while the input is above the threshold
   rec_threshold = -60, -- dBFS
   rec_preroll = 300,   -- ms kept from before the input crossed the threshold
@@ -328,11 +329,11 @@ local G = { MAGIC = 0, PROTO = 1, HB = 2, GEN = 3, SRATE = 4, NCH = 5, CAP = 6, 
   EXPN = 15, EXPSTART = 16, INST = 17, SNAPW = 18, SNAPACK = 19, QFULL = 40, EXPPOS = 41 }
 local L = { HB = 20, THR = 21, PRE = 22, HOLD = 23, LEN = 24, PAUSE = 25, PLAY = 26,
   PLAYID = 27, PLAYFROM = 28, EXPID = 29, EXPSTART = 30, EXPN = 31, CLEAR = 32, CFG = 33,
-  SNAP = 34, SNAPID = 35, GATE = 36, NCH = 37 }
+  SNAP = 34, SNAPID = 35, GATE = 36, NCH = 37, LOWCUT = 38 }
 local SEG_BASE, SEGN = 64, 2048
 local EXP_BASE, EXP_FLOATS = 8192, 32768
 local PK_BASE = 65536
-local MAGIC, PROTO = 7742, 2 -- PROTO must match the JSFX's
+local MAGIC, PROTO = 7742, 3 -- PROTO must match the JSFX's
 local JSFX_FILE = 'mtt_Recorder.jsfx'
 local JSFX_DESC = 'mtt_Recorder'
 local JSFX_MEMTOP = 128000000 -- the JSFX's options:maxmem
@@ -364,6 +365,7 @@ local function recorder_update(now)
   wr(L.HB, R.lua_hb)
   wr(L.THR, cfg.rec_threshold); wr(L.PRE, cfg.rec_preroll); wr(L.HOLD, cfg.rec_hold)
   wr(L.LEN, cfg.rec_length); wr(L.GATE, cfg.rec_gate and 1 or 0); wr(L.NCH, input_nch())
+  wr(L.LOWCUT, cfg.rec_lowcut and 1 or 0)
   wr(L.CFG, 1)
 
   local hb = rd(G.HB)
@@ -552,9 +554,11 @@ local TRACK_MARK = 'P_EXT:mtt_Recorder'
 local TRACK_NAME = 'Capture (mtt_Recorder)'
 local CT = {
   track = nil, proj = nil, check = 0, fx_idx = nil,
-  auto_attempted = false, -- one automatic add per observed absence
-  send_open = false,      -- the master send is open for listening
-  send_close_at = nil,    -- when to close it (after the playback's fade-out)
+  auto_attempted = false,   -- one automatic add per observed absence
+  update_attempted = false, -- one automatic replace per observed protocol mismatch
+  tab_time = 0,             -- when the active tab changed (gmem takeover delay)
+  send_open = false,        -- the master send is open for listening
+  send_close_at = nil,      -- when to close it (after the playback's fade-out)
 }
 local install_error = nil
 
@@ -675,8 +679,8 @@ local function capture_scan(now)
   local proj = reaper.EnumProjects(-1)
   local tab_changed = proj ~= CT.proj
   if tab_changed then
-    install_error, CT.auto_attempted = nil, false
-    CT.proj, CT.track = proj, nil
+    install_error, CT.auto_attempted, CT.update_attempted = nil, false, false
+    CT.proj, CT.track, CT.tab_time = proj, nil, now
   end
   if CT.send_close_at and now >= CT.send_close_at then
     CT.send_open, CT.send_close_at = false, nil
@@ -1109,7 +1113,9 @@ local function draw_recorder_message(status)
   ImGui.TextDisabled(ctx, status == 'no_inputs' and 'REAPER has no audio inputs: enable them in Preferences > Audio > Device.'
     or status == 'no_track' and 'This project has no capture track.'
     or status == 'no_fx' and 'The capture track has no recorder.'
-    or status == 'old' and 'The recorder is an older version (its recording is lost on update).'
+    or status == 'old' and (CT.update_attempted and not install_error
+      and 'Updating recorder to the current version...'
+      or 'The recorder is an older version (its recording is lost on update).')
     or 'The recorder is not running (audio device stopped?).')
   if install_error then ImGui.TextColored(ctx, COL_REC, install_error) end
   recorder_buttons(status)
@@ -1524,6 +1530,8 @@ local function draw_settings()
   ImGui.SeparatorText(ctx, 'Recorder')
   setting_label('Level', 'What reaches the recorder now; the line is the threshold.')
   draw_level_meter(CONTROL_W)
+  setting_label('Low-cut', 'Applies a 30 Hz 24 dB/oct high-pass filter to the input (replacing the 20 Hz DC blocker). On by default; affects the gate, meter, and recorded audio.')
+  checkbox('30 Hz low-cut (24 dB/oct)##rec_lowcut', 'rec_lowcut')
   setting_label('Gate', 'On: the recorder writes only while the input is above the threshold, so silence takes no room. Off: it records all the time.')
   checkbox('Record only above the threshold##rec_gate', 'rec_gate')
   ImGui.BeginDisabled(ctx, not cfg.rec_gate)
@@ -1570,6 +1578,17 @@ local function frame()
   local now = reaper.time_precise()
   capture_scan(now)
   recorder_update(now)
+  -- Automatically replace the recorder JSFX when its protocol differs from the
+  -- script's. Wait past the JSFX gmem takeover delay (0.3 s) after a tab switch,
+  -- and attempt at most once per mismatch until the protocol aligns again.
+  if R.alive and R.proto_ok then
+    CT.update_attempted = false
+  elseif CT.track and CT.fx_idx and R.alive and not R.proto_ok
+    and not CT.update_attempted and now - CT.tab_time > 0.5 then
+    CT.update_attempted = true
+    install_capture(true)
+    CT.fx_idx = CT.track and find_recorder(CT.track) or nil
+  end
   export_step(now)
   peak_jobs_step()
 
