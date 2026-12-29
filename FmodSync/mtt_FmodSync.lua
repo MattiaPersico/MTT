@@ -35,7 +35,7 @@
 --        of one track: each renumbered take shows Rename of its own file.
 
 local major_version = 0
-local minor_version = 9
+local minor_version = 10
 local VERSION = major_version .. '.' .. minor_version
 
 if not reaper.APIExists('ImGui_GetBuiltinPath') then
@@ -527,6 +527,7 @@ end
 
 -- The project's name template: the setting, or the old prefix setting, or the default.
 local function default_template()
+  if not S.cfg then return assets_mod.DEFAULT_TEMPLATE end
   if S.cfg.name_template and S.cfg.name_template ~= '' then return S.cfg.name_template end
   if S.cfg.prefix and S.cfg.prefix ~= '' then return S.cfg.prefix .. '_$track_$index' end
   return assets_mod.DEFAULT_TEMPLATE
@@ -3297,6 +3298,7 @@ end
 local function draw_settings()
   local changed = false
 
+  if S.cfg then
   ImGui.SeparatorText(ctx, 'FMOD project')
   setting_label('Linked to', 'The FMOD project this REAPER project syncs with. Saved with the RPP.')
   ImGui.Text(ctx, fspro_name() or 'nothing yet')
@@ -3408,6 +3410,9 @@ local function draw_settings()
   if c4 then set_default('loop', lpv and V.LOOP_ON or nil) end
   onoff('normalize', 'Normalize', 'Normalizes every file to this integrated loudness (LUFS-I).', 'LUFS-I', -24, -60, 0, nil)
   onoff('limit', 'Limiter', 'Brickwall limiter at this ceiling, after the normalization.', 'dB', 0, -30, 0, nil)
+  else
+    ImGui.TextDisabled(ctx, 'Save the REAPER project to edit project, naming, and render settings.')
+  end
 
   ImGui.SeparatorText(ctx, 'Appearance')
   setting_label('Background', 'Shared across all docked MTT scripts (FMOD Sync Mini, Dock, Recorder, Shelf, etc.).')
@@ -3445,7 +3450,7 @@ local function draw_settings()
   ImGui.Spacing(ctx)
   ImGui.TextDisabled(ctx, 'FMOD Sync ' .. VERSION)
 
-  if changed then save_cfg() end
+  if changed and S.cfg then save_cfg() end
 end
 
 ------------------------------------------------------------------------------
@@ -3697,7 +3702,7 @@ local function frame()
         elseif S.view == 'settings' then draw_settings() else draw_assets() end
       elseif MINI then
         draw_mini_status(ImGui.GetCursorPosY(ctx))
-      elseif S.view == 'settings' and S.cfg then
+      elseif S.view == 'settings' then
         draw_settings()
       end
       ImGui.EndChild(ctx)
